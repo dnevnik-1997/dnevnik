@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="5">
+<meta name="app-version" content="6">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -32,10 +32,10 @@ h1{font-size:30px;line-height:1.1;margin:2px 0 10px}
 .evening{background:var(--acc);color:#fff;border-radius:14px;padding:13px;text-align:center;font-weight:600;width:100%;margin-top:6px;min-height:48px}
 .closed{background:light-dark(#e6f4ea,#12261a);color:var(--grn)}
 .empty{color:var(--mut);text-align:center;padding:26px 10px;font-size:14px}
-.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:light-dark(rgba(242,242,247,.92),rgba(0,0,0,.9));backdrop-filter:blur(12px);display:flex;gap:8px;justify-content:center;z-index:10}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:light-dark(rgba(242,242,247,.92),rgba(0,0,0,.9));display:flex;gap:8px;justify-content:center;z-index:10}
 .bar button{flex:1;max-width:170px;font-size:14px;padding:0 4px;background:var(--card);border-radius:14px;min-height:52px;font-weight:600;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .bar button.main{background:var(--acc);color:#fff}
-.veil{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,0);transition:background .28s ease;z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--bg);width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
 .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.sh b{font-size:19px}.sh button{color:var(--acc);min-height:44px;min-width:44px;font-weight:600}
 .box{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px}
@@ -77,6 +77,15 @@ label{display:block;font-size:13px;color:var(--mut);margin:6px 0 3px}
 .mh{display:flex;justify-content:space-between;align-items:center;margin:2px 0 6px}.mh b{font-size:17px}.mh button{color:var(--acc);font-size:22px;min-width:44px;min-height:44px}
 .lg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--mut);margin-top:6px}.lg span:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:middle;background:var(--mut)}.lg .c:before{background:var(--grn)}
 .srch{width:100%;margin-top:10px;min-height:44px;border:0;border-radius:12px;padding:0 12px;font:16px -apple-system,sans-serif;background:var(--chip);color:var(--ink)}
+.veil.in{background:rgba(0,0,0,.35)}.veil.out{background:rgba(0,0,0,0)}
+.sheet{transform:translateY(100%);transition:transform .34s cubic-bezier(.32,.72,0,1);will-change:transform;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.veil.in .sheet{transform:translateY(0)}.veil.out .sheet{transform:translateY(100%);transition-duration:.24s}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:-4px auto 6px}
+body.lock{overflow:hidden}
+button,.chip,.tile,.card{touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .12s ease,opacity .12s ease,background-color .15s ease}
+button:active,.card:active{transform:scale(.97);opacity:.85}
+#app{animation:fade .18s ease}@keyframes fade{from{opacity:.4}to{opacity:1}}
+.toast{animation:fade .2s ease}
 </style>
 </head>
 <body>
@@ -190,9 +199,10 @@ function totals(items){
 
 /* ---------- Хранение в телефоне ---------- */
 const KEY='dnevnik-v1';
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{days:{},custom:[]}}catch(e){return{days:{},custom:[]}}}
-function save(st){try{localStorage.setItem(KEY,JSON.stringify(st));return true}catch(e){toast('Память телефона недоступна — запись не сохранена');return false}}
-function dayItems(d){const st=load();const day=st.days[d]||{};return Object.entries(day).filter(([k,v])=>v&&!v.deleted).map(([k,v])=>({_id:k,...v}))}
+var MEM;function load(){if(MEM)return JSON.parse(JSON.stringify(MEM));try{MEM=JSON.parse(localStorage.getItem(KEY))||{days:{},custom:[]}}catch(e){MEM=null;return{days:{},custom:[]}}return JSON.parse(JSON.stringify(MEM))}
+function peek(){if(!MEM)load();return MEM||{days:{},custom:[]}}
+function save(st){MEM=JSON.parse(JSON.stringify(st));try{localStorage.setItem(KEY,JSON.stringify(st));return true}catch(e){toast('Память телефона недоступна — запись не сохранена');return false}}
+function dayItems(d){const st=peek();const day=st.days[d]||{};return Object.entries(day).filter(([k,v])=>v&&!v.deleted).map(([k,v])=>({_id:k,...v}))}
 function subscribe(){S.items=dayItems(S.date);S.loaded=true;checkYesterday();render()}
 function checkYesterday(){if(S.date!==today()){S.yClosed=true;return}const y=dayItems(addDays(S.date,-1));S.yClosed=!y.length||y.some(i=>i.type==='evening')}
 async function history(n=14){const out=[];for(let i=1;i<=n;i++){const d=addDays(S.date,-i);out.push({d,items:dayItems(d)})}return out}
@@ -224,7 +234,7 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
   const ids=new Set(rp.map(p=>p.id));const merged=[...rp,...(st.custom||[]).filter(p=>!ids.has(p.id))];
   if(merged.length!==rp.length){const body={message:'продукты',content:b64e(JSON.stringify(merged,null,1))};if(psha)body.sha=psha;await gh('products.json',{method:'PUT',body:JSON.stringify(body)})}
   st.custom=merged;S.custom=merged;
-  save(st);S.sync='✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();render();
+  const before=JSON.stringify(S.items);save(st);S.sync='✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify(S.items)!==before)render();else renderSync();
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
@@ -267,7 +277,7 @@ function cardHTML(it){
  if(it.type==='note')return `<div class="card"><div class="h">${esc(it.title||'Заметка')} <span class="t">${esc(it.t||'')}</span></div>${esc(it.text||'')}</div>`;
  return ''}
 function render(){
- const app=$('#app'),t=totals(S.items);
+ const app=$('#app'),t=totals(S.items);if(S.shownDate&&S.shownDate!==S.date){app.style.animation='none';void app.offsetWidth;app.style.animation=''}S.shownDate=S.date;
  const d=fromIso(S.date),isT=S.date===today();
  const title=isT?'Сегодня':S.date===addDays(today(),-1)?'Вчера':`${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
  const ev=S.items.find(i=>i.type==='evening');
@@ -286,10 +296,15 @@ function render(){
 
 /* ---------- Листы ---------- */
 let sheetStack=[];
-function sheet(html,mount){const v=document.createElement('div');v.className='veil';v.innerHTML=`<div class="sheet" role="dialog">${html}</div>`;
- v.addEventListener('click',e=>{if(e.target===v)closeSheet()});$('#layer').append(v);sheetStack.push(v);mount&&mount(v.firstChild);return v.firstChild}
-function closeSheet(){const v=sheetStack.pop();v&&v.remove()}
-function closeAll(){while(sheetStack.length)closeSheet()}
+function sheet(html,mount){const v=document.createElement('div');v.className='veil';v.innerHTML=`<div class="sheet" role="dialog"><div class="grab"></div>${html}</div>`;
+ v.addEventListener('click',e=>{if(e.target===v)closeSheet()});$('#layer').append(v);sheetStack.push(v);document.body.classList.add('lock');
+ const sh=v.firstChild;requestAnimationFrame(()=>v.classList.add('in'));
+ let y0=null,dy=0;sh.addEventListener('touchstart',e=>{if(sh.scrollTop>0||e.target.closest('input,textarea,.row,.kp'))return;y0=e.touches[0].clientY;dy=0;sh.style.transition='none'},{passive:true});
+ sh.addEventListener('touchmove',e=>{if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);sh.style.transform=`translateY(${dy}px)`},{passive:true});
+ sh.addEventListener('touchend',()=>{if(y0==null)return;y0=null;sh.style.transition='';if(dy>110){closeSheet()}else sh.style.transform=''});
+ mount&&mount(sh);return sh}
+function closeSheet(){const v=sheetStack.pop();if(!v)return;if(!sheetStack.length)document.body.classList.remove('lock');v.classList.remove('in');v.classList.add('out');v.firstChild.style.transform='';setTimeout(()=>v.remove(),260)}
+function closeAll(){while(sheetStack.length){const v=sheetStack.pop();v.remove()}document.body.classList.remove('lock')}
 function chips(vals,sel,fmt=x=>x,cls='row'){return `<div class="${cls}">${vals.map(v=>`<button class="chip${String(v)===String(sel)?' on':''}" data-v="${esc(v)}">${esc(fmt(v))}</button>`).join('')}</div>`}
 function bindChips(root,sel,cb){root.querySelectorAll(sel).forEach(row=>{row.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;row.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));cb(row,b.dataset.v)})})}
 const hC=c=>{if(!c)return;const r=c.parentElement;r.scrollLeft=c.offsetLeft-r.clientWidth/2+c.offsetWidth/2};
