@@ -223,7 +223,7 @@ function render(){
  const title=isT?'Сегодня':S.date===addDays(today(),-1)?'Вчера':`${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
  const ev=S.items.find(i=>i.type==='evening');
  const sorted=S.items.filter(i=>i.type!=='evening').sort((a,b)=>(a.ts||0)-(b.ts||0));
- let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><span style="flex:1">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)}</span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}</div><h1>${title}${ev?' ✓':''}</h1>`;
+ let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><span style="flex:1">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)}</span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="import" style="font-size:13px;min-width:auto;padding:0 6px">⇩ Из чата</button></div><h1>${title}${ev?' ✓':''}</h1>`;
  h+=headerTiles(t);
  if(S.cfg.none)h+=`<div class="banner">Нет настроек. Откройте ссылку из чата — в ней ваши цели.</div>`;
  if(isT&&!S.yClosed)h+=`<button class="banner" data-act="closeY">🌙 Вчера не закрыт — закрыть вчера</button>`;
@@ -409,6 +409,18 @@ function copySheet(){
   if(!ok){ta.removeAttribute('readonly');ta.focus();ta.setSelectionRange(0,txt.length);try{ok=document.execCommand('copy')}catch(e){}ta.setAttribute('readonly','')}
   toast(ok?'Скопировано — вставьте в чат':'Выделите текст и скопируйте вручную')}}
 
+/* --- Импорт из чата --- */
+function importSheet(){
+ const el=sheet(`<div class="sh"><button data-x>Отмена</button><b>Вставить из чата</b><span style="width:44px"></span></div><div class="box"><textarea data-t placeholder="Долгое нажатие → Вставить" style="width:100%;min-height:140px;font:14px -apple-system,sans-serif;border:0;background:transparent;color:var(--ink)"></textarea></div><button class="go" data-ok>Загрузить</button><div class="note">Код начинается с DNEVNIK1: — его присылает Claude</div>`);
+ el.querySelector('[data-x]').onclick=closeSheet;
+ el.querySelector('[data-ok]').onclick=()=>{const t=el.querySelector('[data-t]').value;const m=t.match(/DNEVNIK1:([A-Za-z0-9+/=_-]+)/);
+  if(!m){toast('Не нашёл код DNEVNIK1');return}
+  try{const js=decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))));const data=JSON.parse(js);const st=load();let n=0;
+   for(const[d,items]of Object.entries(data.days||{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;st.days[d]=st.days[d]||{};for(const[id,doc]of Object.entries(items)){if(doc&&typeof doc==='object'){st.days[d][id]=doc;n++}}}
+   if(Array.isArray(data.custom)){for(const p of data.custom){if(p&&p.id&&!st.custom.some(x=>x.id===p.id))st.custom.push(p)}S.custom=st.custom}
+   if(data.cfg&&typeof data.cfg==='object'){S.cfg=data.cfg;try{localStorage.setItem(KEY+'-cfg',JSON.stringify(data.cfg))}catch(e){}}
+   save(st);closeSheet();const ds=Object.keys(data.days||{}).sort();if(ds.length&&!ds.includes(S.date))S.date=ds[ds.length-1];subscribe();toast('Загружено записей: '+n)}catch(e){toast('Код повреждён — скопируйте целиком')}}}
+
 /* --- Вечер --- */
 function eveningSheet(){
  let en=null;const el=sheet(`<div class="sh"><button data-x>Отмена</button><b>🌙 Вечер</b><span style="width:44px"></span></div><div class="box"><div class="q">Энергия за день</div>${chips([1,2,3,4,5,6,7,8,9,10],'',x=>x,'wrap')}</div><button class="go" data-ok disabled>День закрыт</button>`);
@@ -440,7 +452,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='snack')mealSheet('per');
  else if(a==='evening')eveningSheet();
  else if(a==='summary')summarySheet();
- else if(a==='copy')copySheet()});
+ else if(a==='copy')copySheet();
+ else if(a==='import')importSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe()}});
 
 /* ---------- Старт ---------- */
