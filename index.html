@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="4">
+<meta name="app-version" content="5">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -67,6 +67,16 @@ label{display:block;font-size:13px;color:var(--mut);margin:6px 0 3px}
 .note{font-size:12px;color:var(--mut);text-align:center;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;color:#fff;padding:9px 14px;border-radius:12px;font-size:14px;z-index:40;max-width:90vw}
 .bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;line-height:1.2;min-height:56px}.bi{font-size:19px}
+.datebtn{font-size:15px!important;color:var(--ink)!important;font-weight:600;min-width:auto!important;padding:0 6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.cal .w{font-size:12px;color:var(--mut);font-weight:600;padding:4px 0}
+.cal button{position:relative;min-height:44px;border-radius:50%;font-size:17px;font-variant-numeric:tabular-nums;aspect-ratio:1/1;margin:auto;width:44px}
+.cal button.td{color:var(--acc);font-weight:700}.cal button.sel{background:var(--acc);color:#fff;font-weight:700}
+.cal button:disabled{color:var(--mut);opacity:.4}
+.cal button i{position:absolute;left:50%;bottom:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--mut)}.cal button.cl i{background:var(--grn)}.cal button.sel i{background:#fff}
+.mh{display:flex;justify-content:space-between;align-items:center;margin:2px 0 6px}.mh b{font-size:17px}.mh button{color:var(--acc);font-size:22px;min-width:44px;min-height:44px}
+.lg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--mut);margin-top:6px}.lg span:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:middle;background:var(--mut)}.lg .c:before{background:var(--grn)}
+.srch{width:100%;margin-top:10px;min-height:44px;border:0;border-radius:12px;padding:0 12px;font:16px -apple-system,sans-serif;background:var(--chip);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -123,7 +133,8 @@ const P=[
 ['jam','Варенье',278,0.37,0.07,68.86,'г',0,0,0,[16,24,40,48],24,[2,0,0]],
 ['peach','Персик',39,0.91,0.25,9.54,'г',0,0,0,[100,150,200],150,[4,1,1]]
 ].map(a=>({id:a[0],n:a[1],k:a[2],p:a[3],f:a[4],c:a[5],u:a[6],pc:a[7],d:a[8],x:a[9],ch:a[10],ty:a[11],s:a[12],base:1}));
-const SLOTS=[['zav','Завтрак',0],['obed','Обед',1],['pold','Полдник',2],['uzh','Ужин',2],['per','Перекус',-1]];
+const CAT={sweet:['pobeda','sula','choc','med','jam'],nut:['walnut','cashew','almond','hazel'],dry:['date','prune','raisin','kuraga'],fruit:['apple','hurma','orange','peach','nectar'],milk:['tvor','deli','skyr','kef1','kef25','milk','neo','cheese','feta','zap1'],meat:['beef','chicken','trout','perch','egg','beans'],grain:['rice','buck','lav','mash'],other:['fiber','kap','pickle','whey']};
+const SLOTS=[['zav','Завтрак',0],['obed','Обед',1],['pold','Полдник',2],['per','Перекус',-1]];
 const HIDE={zav:['beef','chicken'],pold:['beef']};
 /* Тренажёры. MET — лист «Справочник» стр. 138–143 */
 const ELL={3:4,5:5,6:6};const BIKE={2:4,3:4,5:5.5,6:5.5,7:6.8,8:6.8};
@@ -261,14 +272,14 @@ function render(){
  const title=isT?'Сегодня':S.date===addDays(today(),-1)?'Вчера':`${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
  const ev=S.items.find(i=>i.type==='evening');
  const sorted=S.items.filter(i=>i.type!=='evening').sort((a,b)=>(a.ts||0)-(b.ts||0));
- let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><span style="flex:1">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)}</span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="tok" data-sync style="font-size:13px;min-width:auto;padding:0 6px">${esc(tok()?(S.sync||'синхр.'):'⚙︎ Синхр.')}</button></div><h1>${title}${ev?' ✓':''}</h1>`;
+ let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><button data-act="cal" class="datebtn" aria-label="Открыть календарь">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)} <span style="font-size:11px">▾</span></button><span style="flex:1"></span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="tok" data-sync style="font-size:13px;min-width:auto;padding:0 6px">${esc(tok()?(S.sync||'синхр.'):'⚙︎ Синхр.')}</button></div><h1>${title}${ev?' ✓':''}</h1>`;
  h+=headerTiles(t);
  if(S.cfg.none)h+=`<div class="banner">Нет настроек. Откройте ссылку из чата — в ней ваши цели.</div>`;
  if(isT&&!S.yClosed)h+=`<button class="banner" data-act="closeY">🌙 Вчера не закрыт — закрыть вчера</button>`;
  if(!S.loaded)h+=`<div class="empty">Загружаю…</div>`;
  else if(!sorted.length)h+=`<div class="empty">День пуст. Начните с утра.</div>`;
  h+=sorted.map(cardHTML).join('');
- if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)}</button><button class="evening" data-act="copy">📋 Скопировать день для чата</button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
+ if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)}${ev.closed?' · в дневнике ✓ '+esc(ev.closed):''}</button><button class="evening" data-act="copy">📋 Скопировать день для чата</button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
  app.innerHTML=h;
  const hasM=S.items.some(i=>i.type==='morning');
  $('#bar').innerHTML=(hasM?'':`<button class="main" data-act="morning"><span class="bi">☀️</span>Утро</button>`)+`<button data-act="train"><span class="bi">🏃</span>Тренировка</button><button ${hasM?'class="main"':''} data-act="meal"><span class="bi">🍽</span>Еда</button><button data-act="snack"><span class="bi">🍎</span>Перекус</button>`}
@@ -318,7 +329,7 @@ const stamp=()=>S.date===today()?Date.now():tsOf('12:00');
 /* --- Тренировка --- */
 async function trainSheet(id){
  const ex=id?S.items.find(i=>i._id===id):null;
- const hist=await history(14);
+ const hist=await history(60);
  const lastOf=k=>{for(const h of hist){const t=h.items.filter(i=>i.type==='train'&&i.kind===k).sort((a,b)=>(b.ts||0)-(a.ts||0))[0];if(t){const d=fromIso(h.d);return{...t,date:`${pad(d.getDate())}.${pad(d.getMonth()+1)}`}}}return LASTDEF[k]};
  let kind=ex?.kind||'tread',seg=1,st=ex?JSON.parse(JSON.stringify(ex)):null;
  const blank=k=>k==='str'?{kind:k,reps:[null,null,null,null],m:40,rpe:null}:{kind:k,segs:k==='tread'?[{a:3,v:3.6,m:5},{a:12,v:null,m:null},{a:3,v:3.6,m:5}]:[{l:3,m:5},{l:null,m:null},{l:3,m:5}],rpe:null};
@@ -369,7 +380,7 @@ async function mealSheet(arg){
  const el=sheet(`<div class="sh"><button data-x>Закрыть</button><b>Еда</b><span style="width:44px"></span></div><div class="seg" data-slots style="grid-auto-columns:auto">${SLOTS.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('')}</div><div data-body></div>`);
  el.querySelector('[data-x]').onclick=closeSheet;
  el.querySelector('[data-slots]').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pick(b.dataset.k);draw()});
- const hist=await history(14);
+ const hist=await history(14);const st={q:'',cat:null,slot:null};
  function draw(){
   el.querySelectorAll('[data-slots] button').forEach(b=>b.classList.toggle('on',b.dataset.k===slot));
   const meal=S.items.find(i=>i._id===mid);const [,name,si]=SLOTS.find(s=>s[0]===slot);
@@ -384,9 +395,20 @@ async function mealSheet(arg){
   const usual=list.filter(p=>sc(p)>=3).sort((a,b)=>sc(b)-sc(a));
   const other=list.filter(p=>sc(p)<3).sort((a,b)=>(b.custom?1:0)-(a.custom?1:0)||tot(b)-tot(a)||a.n.localeCompare(b.n,'ru'));
   const tile=p=>`<button class="tile" data-p="${esc(p.id)}">${esc(p.n)}</button>`;
-  h+=`<div class="sub">${slot==='per'?'Часто едите':'Обычно в '+esc(name.toLowerCase())}</div><div class="grid"><button class="tile new" data-new>＋ Новый продукт</button>${usual.map(tile).join('')}</div>`;
-  h+=`<div class="sub">Другие продукты</div><div class="grid">${other.map(tile).join('')}</div>`;
-  const body=el.querySelector('[data-body]');body.innerHTML=h;
+  const CN=[['usual','Обычно'],['sweet','Сладкое'],['nut','Орехи'],['dry','Сухофрукты'],['fruit','Фрукты'],['milk','Молочное'],['meat','Мясо, рыба'],['grain','Крупы, хлеб'],['all','Все']];
+  const catOf=p=>p.cat||Object.keys(CAT).find(k=>CAT[k].includes(p.id))||'other';
+  if(!st.cat||st.slot!==slot){st.cat=slot==='per'?'sweet':'usual';st.slot=slot}
+  if(slot==='per'){const recent=[];for(const hh of [{items:S.items},...hist])for(const m of hh.items)if(m.type==='meal'&&String(m._id).startsWith('per'))for(const x of m.items||[])if(!recent.includes(x.id))recent.push(x.id);
+   const rp=recent.map(id=>list.find(q=>q.id===id)).filter(Boolean).slice(0,6);
+   if(rp.length)h+=`<div class="sub">Недавно на перекус</div><div class="row">${rp.map(p=>`<button class="chip" data-p="${esc(p.id)}" style="min-height:44px">${esc(p.n)}</button>`).join('')}</div>`}
+  const qq=st.q.trim().toLowerCase();
+  h+=`<input data-q class="srch" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Поиск продукта" value="${esc(st.q)}">`;
+  h+=`<div class="row" style="margin:10px 0 4px" data-cats>${CN.map(([k,n])=>`<button class="chip${!qq&&st.cat===k?' on':''}" data-cat="${k}">${n}</button>`).join('')}</div>`;
+  const abc=(a,b)=>a.n.localeCompare(b.n,'ru');
+  const shown=qq?list.filter(p=>p.n.toLowerCase().includes(qq)).sort(abc):st.cat==='usual'?(slot==='per'?[...usual,...other].slice(0,12):usual):st.cat==='all'?[...list].sort(abc):list.filter(p=>catOf(p)===st.cat).sort(abc);
+  h+=`<div class="grid" style="margin-top:6px"><button class="tile new" data-new>＋ Новый продукт</button>${shown.map(tile).join('')}</div>`;
+  if(qq&&!shown.length)h+=`<div class="empty">Ничего не найдено. Нажмите «＋ Новый продукт».</div>`;
+  const body=el.querySelector('[data-body]');body.innerHTML=h;const qi=body.querySelector('[data-q]');qi.addEventListener('input',()=>{st.q=qi.value;draw();const n=el.querySelector('[data-q]');n.focus();n.setSelectionRange(n.value.length,n.value.length)});body.querySelector('[data-cats]').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){st.cat=b.dataset.cat;st.q='';draw()}});
   body.querySelector('[data-rep]')?.addEventListener('click',async()=>{const items=prevM.items.map(x=>({...x}));await saveMeal(mid,name,items);draw()});
   body.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>qtySheet(prod(b.dataset.p),null,async q=>{const cur=S.items.find(i=>i._id===mid);const items=[...((cur&&cur.items)||[]),itemFrom(prod(b.dataset.p),q)];await saveMeal(mid,name,items);draw()}));
   body.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const cur=S.items.find(i=>i._id===mid);const i=+b.dataset.edit,x=cur.items[i];const p=prod(x.id)||{...x,ch:[x.q],ty:x.q,pc:x.u==='шт'?x.g/x.q:0,d:x.u==='мл'?x.g/x.q:0};
@@ -480,6 +502,16 @@ function summarySheet(){
  el.querySelector('[data-copy]').onclick=copySheet;
  el.querySelector('[data-reopen]')?.addEventListener('click',async()=>{await drop('evening');closeSheet()})}
 
+const MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function calSheet(){let cur=fromIso(S.date);cur=new Date(cur.getFullYear(),cur.getMonth(),1);
+ const el=sheet(`<div class="sh"><button data-x>Закрыть</button><b>Календарь</b><button data-t>Сегодня</button></div><div class="box" data-c></div>`);
+ el.querySelector('[data-x]').onclick=closeSheet;el.querySelector('[data-t]').onclick=()=>{S.date=today();closeSheet();subscribe()};
+ function draw(){const y=cur.getFullYear(),m=cur.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate(),T=today();
+  let h=`<div class="mh"><button data-m="-1" aria-label="Предыдущий месяц">‹</button><b>${MON[m]} ${y}</b><button data-m="1" aria-label="Следующий месяц">›</button></div><div class="cal">`+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w=>`<div class="w">${w}</div>`).join('')+'<div></div>'.repeat(first);
+  for(let d=1;d<=n;d++){const iso=`${y}-${pad(m+1)}-${pad(d)}`;const it=dayItems(iso);const has=it.length,cl=it.some(i=>i.type==='evening');
+   h+=`<button data-d="${iso}" class="${iso===T?'td':''}${iso===S.date?' sel':''}${cl?' cl':''}" ${iso>T?'disabled':''}>${d}${has?'<i></i>':''}</button>`}
+  h+='</div><div class="lg"><span>есть записи</span><span class="c">день закрыт</span></div>';el.querySelector('[data-c]').innerHTML=h}
+ el.querySelector('[data-c]').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){cur.setMonth(cur.getMonth()+Number(b.dataset.m));draw()}else if(b.dataset.d){S.date=b.dataset.d;S.yClosed=true;closeSheet();subscribe()}});draw()}
 /* ---------- События ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.closest('.sheet'))return;const a=b.dataset.act;
  if(a==='prev'||a==='next'){S.date=addDays(S.date,a==='prev'?-1:1);S.yClosed=true;subscribe()}
@@ -492,7 +524,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='summary')summarySheet();
  else if(a==='copy')copySheet();
  else if(a==='import')importSheet();
- else if(a==='tok')tokenSheet()});
+ else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe();sync()}});
 
 /* ---------- Старт ---------- */
