@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="9">
+<meta name="app-version" content="10">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -64,6 +64,12 @@ table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 2px;bord
 input{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 label{display:block;font-size:13px;color:var(--mut);margin:6px 0 3px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.shots{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:6px 6px 2px 0}.shots::-webkit-scrollbar{display:none}
+.shot{position:relative;flex:none;width:62px;height:112px}.shot img{width:62px;height:112px;object-fit:cover;border-radius:10px;display:block}
+.shot button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;background:#333;color:#fff;font-size:15px;line-height:24px;padding:0;text-align:center}
+.shot button:before{content:'';position:absolute;inset:-10px}
+.addshot{flex:none;width:62px;height:112px;border-radius:10px;background:light-dark(#e8effc,#16233d);color:var(--acc);font-size:26px;font-weight:500}
+.addwide{width:100%;min-height:52px;border-radius:12px;background:light-dark(#e8effc,#16233d);color:var(--acc);font-weight:600;font-size:15px}
 .note{font-size:12px;color:var(--mut);text-align:center;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;color:#fff;padding:9px 14px;border-radius:12px;font-size:14px;z-index:40;max-width:90vw}
 .bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;line-height:1.2;min-height:56px}.bi{font-size:19px}
@@ -219,10 +225,33 @@ const tok=()=>{try{return localStorage.getItem(KEY+'-tok')||''}catch(e){return''
 const b64e=t=>btoa(unescape(encodeURIComponent(t))),b64d=t=>decodeURIComponent(escape(atob(t.replace(/\s/g,''))));
 async function gh(path,opt={}){const r=await fetch(API+path,{...opt,headers:{'Authorization':'Bearer '+tok(),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});return r}
 function mergeDay(a,b){const o={...(a||{})};for(const[k,v]of Object.entries(b||{})){if(!o[k]||((v&&v.u)||0)>((o[k]&&o[k].u)||0))o[k]=v}return o}
+/* --- Скриншоты кольца: очередь в телефоне (IndexedDB) → ring/<дата>/ в хранилище; в дне — документ shots {files, read}. read:true ставит чат, когда перенёс цифры в morning.ring --- */
+S.pend={};
+function shotDb(){return new Promise((ok,no)=>{const q=indexedDB.open(KEY+'-shots',1);q.onupgradeneeded=()=>q.result.createObjectStore('q',{keyPath:'name'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+async function shotTx(mode,fn){const db=await shotDb();try{return await new Promise((ok,no)=>{const t=db.transaction('q',mode),q=fn(t.objectStore('q'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}finally{db.close()}}
+async function shotJpeg(url){const im=new Image();im.src=url;await im.decode();const w=Math.min(1000,im.naturalWidth),c=document.createElement('canvas');c.width=w;c.height=Math.round(im.naturalHeight*w/im.naturalWidth);
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',.85);if(!d.startsWith('data:image/jpeg'))throw new Error('jpeg');return d.split(',')[1]}
+async function queueShots(date,list){const base=Date.now(),recs=[];for(let i=0;i<list.length;i++)recs.push({name:`${base}-${i+1}.jpg`,date,data:await shotJpeg(list[i].url)});
+ await shotTx('readwrite',o=>{recs.forEach(x=>o.put(x))});await countShots()}
+async function countShots(){const all=await shotTx('readonly',o=>o.getAll());S.pend={};for(const x of all)S.pend[x.date]=(S.pend[x.date]||0)+1;return all}
+async function sendShots(){let all=[];try{all=await countShots()}catch(e){return}
+ for(const x of all){const r=await gh(`ring/${x.date}/${x.name}`,{method:'PUT',body:JSON.stringify({message:'кольцо '+x.date,content:x.data})});
+  if(!r.ok&&r.status!==422)throw new Error('скриншоты: GitHub '+r.status); /* 422 — файл уже там: ответ потерялся в прошлый раз */
+  const st=load(),day=st.days[x.date]=st.days[x.date]||{},old=day.shots&&!day.shots.deleted?day.shots:{};
+  day.shots={type:'shots',files:[...new Set([...(old.files||[]),x.name])],read:false,by:'app',u:Date.now()};st.dirty=st.dirty||{};st.dirty[x.date]=1;
+  if(!save(st))return;await shotTx('readwrite',o=>{o.delete(x.name)});await countShots()}
+ if(all.length)subscribe()}
+const shotDoc=()=>S.items.find(i=>i.type==='shots');
+const shotCount=()=>((shotDoc()||{}).files||[]).length+(S.pend[S.date]||0);
+function ringLine(m){const p=S.pend[S.date]||0,d=shotDoc();
+ if(p)return['кольцо: '+nb(p,'скр.')+' ждут отправки'];
+ if(d&&!d.read)return['кольцо: '+nb((d.files||[]).length,'скр.')+' отправлено'];
+ return m.ring?['кольцо ✓',...(m.ring.sleep_h!=null?['сон '+nb(f2(m.ring.sleep_h),'ч')]:[]),...(m.ring.hr!=null?['пульс '+m.ring.hr]:[])]:[]}
 let syncing=null;
 function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return syncing}
  syncing=(async()=>{try{
   S.sync='…';renderSync();
+  let shotErr=null;try{await sendShots()}catch(e){shotErr=e} /* день отправляем, даже если скриншот не ушёл */
   const st=load();st.sha=st.sha||{};st.dirty=st.dirty||{};
   const lr=await gh('days');let list=[];
   if(lr.status===200)list=await lr.json();else if(lr.status!==404)throw new Error(lr.status===401?'ключ не подходит':'GitHub '+lr.status);
@@ -238,7 +267,10 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
   const ids=new Set(rp.map(p=>p.id));const merged=[...rp,...(st.custom||[]).filter(p=>!ids.has(p.id))];
   if(merged.length!==rp.length){const body={message:'продукты',content:b64e(JSON.stringify(merged,null,1))};if(psha)body.sha=psha;await gh('products.json',{method:'PUT',body:JSON.stringify(body)})}
   st.custom=merged;S.custom=merged;
-  const before=JSON.stringify(S.items);save(st);S.sync='✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify(S.items)!==before)render();else renderSync();
+  /* записи, сделанные во время синхронизации, не затирать */
+  const cur=load();for(const d of Object.keys(cur.days)){const m=mergeDay(st.days[d],cur.days[d]);if(JSON.stringify(m)!==JSON.stringify(st.days[d])){st.days[d]=m;st.dirty[d]=1;S.again=1}}
+  for(const p of cur.custom||[])if(!st.custom.some(q=>q.id===p.id)){st.custom.push(p);S.again=1}
+  const before=JSON.stringify(S.items);save(st);S.sync=shotErr?'⚠ '+(shotErr.message||'скриншоты'):'✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify(S.items)!==before)render();else renderSync();
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
@@ -268,7 +300,7 @@ function cardHTML(it){
   if(m.lay)a.push('лёг '+m.lay);if(m.sleep)a.push('уснул '+m.sleep);if(m.wake)a.push('встал '+m.wake);
   if(m.sleep&&m.wake){const h=((toMin(m.wake)-toMin(m.sleep))+1440)%1440/60;a.push(nb(f2(h),'ч'))}
   const b=[];if(m.weight)b.push(nb(f2(m.weight),'кг'));if(m.light)b.push('лёгкость '+m.light);if(m.alert!=null)b.push('бодрость '+nb(m.alert,'мин'));if(m.wakeups)b.push('пробуждений '+m.wakeups);
-  const r=m.ring?['кольцо ✓']:[];
+  const r=ringLine(m);
   return `<button class="card" data-act="morning"><div class="h">Утро ✓ <span class="t">${esc(m.wake||'')}</span></div>${line(a.map(esc))}${b.length?'<br>'+line(b.map(esc)):''}${r.length?'<br>'+line(r):''}</button>`}
  if(it.type==='train'){let d='';
   if(it.kind==='tread')d=it.segs.map(g=>`<span class="u">${esc(g.a)}% · ${nb(esc(g.v),'км/ч')} · ${nb(esc(g.m),'мин')}</span>`).join(' → ');
@@ -277,7 +309,7 @@ function cardHTML(it){
   return `<button class="card" data-act="train" data-id="${esc(it._id)}"><div class="h">${esc(TR[it.kind]||'Тренировка')} <span class="t">${esc(it.t||'')}</span></div>${d}<br>RPE ${esc(it.rpe)}<br><span class="k">+${nb(f2(it.kcal||0),'ккал')}</span>${it.screen?` <span class="t">· на экране ${nb(esc(it.screen),'ккал')}</span>`:''}</button>`}
  if(it.type==='meal'){const k=(it.items||[]).reduce((s,x)=>s+nut(x).k,0);
   return `<button class="card" data-act="meal" data-slot="${esc(it._id)}"><div class="h">${esc(it.name)} <span class="t">${esc(it.t||'')}</span></div>${line((it.items||[]).map(x=>esc(x.n)+' '+nb(esc(x.q),esc(x.u==='шт'&&x.id==='walnut'?'пол.':x.u))))}<br><span class="k">${nb(f1(k),'ккал')}</span>${it.by==='chat'?' <span class="t">· из чата</span>':''}</button>`}
- if(it.type==='evening')return '';
+ if(it.type==='evening'||it.type==='shots')return '';
  if(it.type==='note')return `<div class="card"><div class="h">${esc(it.title||'Заметка')} <span class="t">${esc(it.t||'')}</span></div>${esc(it.text||'')}</div>`;
  return ''}
 function render(){
@@ -285,7 +317,7 @@ function render(){
  const d=fromIso(S.date),isT=S.date===today();
  const title=isT?'Сегодня':S.date===addDays(today(),-1)?'Вчера':`${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
  const ev=S.items.find(i=>i.type==='evening');
- const sorted=S.items.filter(i=>i.type!=='evening').sort((a,b)=>(a.ts||0)-(b.ts||0));
+ const sorted=S.items.filter(i=>i.type!=='evening'&&i.type!=='shots').sort((a,b)=>(a.ts||0)-(b.ts||0));
  let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><button data-act="cal" class="datebtn" aria-label="Открыть календарь">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)} <span style="font-size:11px">▾</span></button><span style="flex:1"></span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="tok" data-sync style="font-size:13px;min-width:auto;padding:0 6px">${esc(tok()?(S.sync||'синхр.'):'⚙︎ Синхр.')}</button></div><h1>${title}${ev?' ✓':''}</h1>`;
  h+=headerTiles(t);
  if(S.cfg.none)h+=`<div class="banner">Нет настроек. Откройте ссылку из чата — в ней ваши цели.</div>`;
@@ -331,16 +363,25 @@ async function morningSheet(){
  <div class="box"><div class="q">Вес натощак, кг<span>вчера ${esc(f2(lw))}</span></div>${chips(wv.sort(),m.weight?f2(m.weight):'').replace('class="row"','class="row" data-k="weight"')}</div>
  <div class="box"><div class="q">Лёгкость подъёма</div>${chips([1,2,3,4,5,6,7,8,9,10],m.light??'').replace('class="row"','class="row" data-k="light"')}</div>
  <div class="box"><div class="q">До бодрости, мин</div>${chips([0,5,10,15,20,25,30,40,50,60,90],m.alert??'').replace('class="row"','class="row" data-k="alert"')}</div>
- <div class="note">Скриншоты кольца — присылайте в чат, как раньше</div>
+ <div class="box"><div class="q">Скриншоты кольца<span data-shn></span></div><div data-shots></div><input type="file" accept="image/*" multiple data-file hidden></div>
  <button class="go" data-save>Готово</button>`;
  const el=sheet(html);
  el.querySelectorAll('.row[data-k]').forEach(row=>{const k=row.dataset.k;if(m[k]==null&&['lay','sleep','wake'].includes(k)){const d=rows.find(r=>r[0]===k);const pv=prev[k]||d[3];hC(row.querySelector(`[data-v="${pv}"]`))}});
  if(m.weight==null)hC(el.querySelector(`.row[data-k=weight] [data-v="${f2(lw)}"]`));
  centerOn(el);
  bindChips(el,'.row[data-k]',(row,v)=>{const k=row.dataset.k;m[k]=['weight'].includes(k)?Number(v):['wakeups','light','alert'].includes(k)?Number(v):v;const s=el.querySelector(`[data-show="${k}"]`);if(s)s.textContent=v});
+ const shots=[],fi=el.querySelector('[data-file]'),sb=el.querySelector('[data-shots]'),had=shotCount();
+ const drawShots=()=>{el.querySelector('[data-shn]').textContent=shots.length?nb(shots.length,'шт'):had?'уже добавлено '+nb(had,'шт'):'';
+  sb.innerHTML=shots.length?`<div class="shots">${shots.map((x,i)=>`<div class="shot"><img src="${x.url}" alt="Скриншот ${i+1}"><button data-rm="${i}" aria-label="Убрать скриншот ${i+1}">×</button></div>`).join('')}<button class="addshot" data-add aria-label="Добавить ещё">＋</button></div>`:`<button class="addwide" data-add>＋ ${had?'Добавить ещё':'Прикрепить из галереи'}</button>`};
+ drawShots();
+ sb.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rm!=null){URL.revokeObjectURL(shots.splice(+b.dataset.rm,1)[0].url);drawShots()}else fi.click()};
+ fi.onchange=()=>{for(const f of fi.files)shots.push({f,url:URL.createObjectURL(f)});fi.value='';drawShots();sb.scrollIntoView({block:'nearest'})};
  el.querySelector('[data-x]').onclick=closeSheet;
  el.querySelector('[data-same]')?.addEventListener('click',()=>{for(const k of['lay','sleep','wake']){m[k]=prev[k];const row=el.querySelector(`.row[data-k=${k}]`);row.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.v===prev[k]));el.querySelector(`[data-show="${k}"]`).textContent=prev[k]}centerOn(el)});
- el.querySelector('[data-save]').onclick=async()=>{m.type='morning';m.ts=m.ts||tsOf(m.wake||'05:55');m.t=m.wake||nowHM();m.by='app';if(await put('morning',m)){closeSheet();toast('Утро записано')}}}
+ el.querySelector('[data-save]').onclick=async()=>{m.type='morning';m.ts=m.ts||tsOf(m.wake||'05:55');m.t=m.wake||nowHM();m.by='app';
+  const go=el.querySelector('[data-save]');if(go.disabled)return;go.disabled=true;
+  try{if(shots.length)await queueShots(S.date,shots)}catch(e){go.disabled=false;toast('Скриншоты не прочитались — уберите их и выберите заново');return}
+  if(await put('morning',m)){shots.forEach(x=>URL.revokeObjectURL(x.url));closeSheet();toast(shots.length&&!tok()?'Утро записано. Скриншоты уйдут после включения синхронизации':'Утро записано')}else go.disabled=false}}
 function ringText(r){const a=[];if(r.fall)a.push('засыпание '+r.fall);if(r.sleep_h!=null)a.push('сон '+nb(r.sleep_h,'ч'));if(r.deep_h!=null)a.push('глубокий '+nb(r.deep_h,'ч'));if(r.rem_h!=null)a.push('быстрый '+nb(r.rem_h,'ч'));if(r.light_h!=null)a.push('лёгкий '+nb(r.light_h,'ч'));if(r.awake_min!=null)a.push('бодрств. '+nb(r.awake_min,'мин'));if(r.spo2!=null)a.push('SpO₂ '+r.spo2+'%');if(r.hr!=null)a.push('пульс '+r.hr);return a.join(' · ')}
 function tsOf(hm){const d=fromIso(S.date);const[h,mm]=hm.split(':').map(Number);d.setHours(h,mm,0,0);return d.getTime()}
 const stamp=()=>S.date===today()?Date.now():tsOf('12:00');
@@ -555,7 +596,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.last
 /* ---------- Старт ---------- */
 render();
 (async()=>{
- subscribe();sync()})();
+ subscribe();countShots().then(n=>{if(n.length)render()}).catch(()=>{});sync()})();
 }
 </script>
 </body>
