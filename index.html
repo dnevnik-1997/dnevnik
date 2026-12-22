@@ -258,7 +258,7 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
   const since=addDays(today(),-40);
   for(const f of list){const d=f.name.replace('.json','');if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<since)continue;
    if(st.sha[d]!==f.sha){const r=await gh('days/'+f.name);if(r.ok){const j=await r.json();const remote=JSON.parse(b64d(j.content));const m=mergeDay(remote,st.days[d]);st.days[d]=m;st.sha[d]=j.sha;if(JSON.stringify(m)!==JSON.stringify(remote))st.dirty[d]=1}}}
-  for(const d of Object.keys(st.dirty)){const body={message:'день '+d,content:b64e(JSON.stringify(st.days[d]||{},null,1))};if(st.sha[d])body.sha=st.sha[d];
+  for(const d of Object.keys(st.dirty)){const body={message:'день '+d+(needsRecord(st.days[d])?' закрыт':''),content:b64e(JSON.stringify(st.days[d]||{},null,1))};if(st.sha[d])body.sha=st.sha[d];
    let r=await gh('days/'+d+'.json',{method:'PUT',body:JSON.stringify(body)});
    if(r.status===409||r.status===422){const g=await gh('days/'+d+'.json');if(g.ok){const j=await g.json();st.days[d]=mergeDay(JSON.parse(b64d(j.content)),st.days[d]);body.content=b64e(JSON.stringify(st.days[d],null,1));body.sha=j.sha;r=await gh('days/'+d+'.json',{method:'PUT',body:JSON.stringify(body)})}}
    if(r.ok){const j=await r.json();st.sha[d]=j.content.sha;delete st.dirty[d]}else throw new Error('GitHub '+r.status)}
@@ -274,17 +274,21 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
-/* --- Что с закрытым днём: ушёл ли в хранилище и записан ли в дневник. Дневник заполняет Claude по проверкам в 07:00 и 22:10 МСК, копировать день в чат не нужно --- */
+/* --- Что с закрытым днём: ушёл ли в хранилище и записан ли в дневник. Слово «закрыт» в сообщении коммита будит Claude (workflow closed-day.yml в dnevnik-data), он сразу записывает день. Проверки в 07:00 и 22:10 МСК — страховка --- */
+function editedAfter(day){const ev=day.evening;return Object.values(day).some(v=>v&&(v.deleted||v.by==='app')&&(v.u||0)>(ev.u||0))}
+function needsRecord(day){const ev=day&&day.evening;return !!ev&&!ev.deleted&&(!ev.closed||editedAfter(day))}
 function dayState(){const st=peek(),day=st.days[S.date]||{},ev=day.evening;if(!ev||ev.deleted)return null;
  if(!tok())return{k:'off',s:'не отправлен',l:'Синхронизация выключена — день сам не уйдёт. Включите «⚙︎ Синхр.» вверху или скопируйте день в чат',copy:1};
  if((st.dirty||{})[S.date]){
   if((S.sync||'').startsWith('⚠'))return{k:'err',s:'не отправлен',l:'Не отправилось ('+S.sync.slice(2)+'). Повторю сам, когда снова откроете приложение',copy:1};
   if(S.sync==='нет сети')return{k:'wait',s:'ждёт сети',l:'Нет сети. День сохранён в телефоне и уйдёт сам, когда откроете приложение с интернетом'};
   return{k:'send',s:'отправляю…',l:'Отправляю…'}}
- const edited=Object.values(day).some(v=>v&&(v.deleted||v.by==='app')&&(v.u||0)>(ev.u||0));
+ const edited=editedAfter(day);
  if(ev.closed&&!edited)return{k:'done',s:'в дневнике ✓ '+ev.closed,l:'Записан в дневник ✓ '+ev.closed};
  const d=new Date(),n=d.getHours()*60+d.getMinutes(),when=n<420?'около\u00a007:00':n<1330?'около\u00a022:10':'завтра около\u00a007:00';
- return ev.closed?{k:'sent',s:'изменения отправлены ✓',l:'Изменения отправлены ✓ Обновлю дневник '+when}:{k:'sent',s:'отправлен ✓',l:'Отправлен ✓ Запишу в дневник '+when}}
+ const last=Math.max(...Object.values(day).map(v=>(v&&v.u)||0)),fresh=Date.now()-last<30*6e4; /* за полчаса не записан — значит, сигнал не дошёл, ждём проверку */
+ const l=fresh?'Записываю в дневник, обычно это несколько минут':'Запишу в дневник '+when;
+ return{k:'sent',fresh,s:ev.closed?'изменения отправлены ✓':'отправлен ✓',l:(ev.closed?'Изменения отправлены':'Отправлен')+' ✓ '+l}}
 function stateBox(){const x=dayState();return x?`<div>${esc(x.l)}</div>${x.copy?'<button class="go" data-copy style="margin-top:10px">📋 Скопировать день для чата</button>':''}`:''}
 function renderSync(){const e=document.querySelector('[data-sync]');if(e)e.textContent=S.sync||'';
  const x=dayState(),a=document.querySelector('[data-day-state]'),b=document.querySelector('[data-day-box]');if(a)a.textContent=x?x.s:'';if(b)b.innerHTML=stateBox()}
@@ -339,7 +343,7 @@ function render(){
  else if(!sorted.length)h+=`<div class="empty">День пуст. Начните с утра.</div>`;
  h+=sorted.map(cardHTML).join('');
  if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)} · <span class="u" data-day-state>${esc((dayState()||{}).s||'')}</span></button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
- app.innerHTML=h;
+ app.innerHTML=h;const sm=document.querySelector('[data-day-sum]');if(sm)sm.innerHTML=daySumHTML();
  const hasM=S.items.some(i=>i.type==='morning');
  $('#bar').innerHTML=(hasM?'':`<button class="main" data-act="morning"><span class="bi">☀️</span>Утро</button>`)+`<button data-act="train"><span class="bi">🏃</span>Тренировка</button><button ${hasM?'class="main"':''} data-act="meal"><span class="bi">🍽</span>Еда</button><button data-act="snack"><span class="bi">🍎</span>Перекус</button>`}
 
@@ -566,14 +570,17 @@ function eveningSheet(){
  el.querySelector('[data-x]').onclick=closeSheet;
  bindChips(el,'.wrap',(r,v)=>{en=+v;el.querySelector('[data-ok]').disabled=false});
  el.querySelector('[data-ok]').onclick=async()=>{if(await put('evening',{type:'evening',energy:en,ts:stamp(),t:nowHM(),by:'app'})){closeSheet();summarySheet()}}}
-function summarySheet(){
+/* Итог закрытого дня; обновляется, если после закрытия добавили еду */
+function daySumHTML(){
  const t=totals(S.items);const err=t.eat?Math.abs(t.eat-t.atw)/t.eat*100:0;
  const pOk=t.p>=S.cfg.protein,fOk=t.f>=S.cfg.fat,cLow=t.c<S.cfg.carbMin;
+ return `<div class="box"><table><tr><td>Расход</td><td>${nb(f2(t.exp),'ккал')}</td></tr><tr><td>Съедено</td><td>${nb(f2(t.eat),'ккал')}</td></tr><tr><td><b>${t.exp-t.eat>=0?'Дефицит':'Профицит'}</b></td><td><b>${nb(f2(Math.abs(t.exp-t.eat)),'ккал')}</b></td></tr></table></div>
+ <div class="box"><table><tr><td>Белок</td><td class="${pOk?'g':'r'}">${nb(f1(t.p),'г')} ${pOk?'✓':'из '+S.cfg.protein}</td></tr><tr><td>Жир</td><td class="${fOk?'g':'r'}">${nb(f1(t.f),'г')} ${fOk?'✓':'из ≥'+S.cfg.fat}</td></tr><tr><td>Углеводы</td><td class="${cLow?'y':''}">${nb(f1(t.c),'г')} из ${nb(f1(t.cmax),'г')}</td></tr></table>${cLow?`<div class="note">Углеводов меньше ${S.cfg.carbMin} г — меньше лишнего белка, углеводы не урезать</div>`:''}</div>
+ <div class="box">${err<=5?`<div class="h">Проверка калорий <span class="g">✓</span></div>`:`<div class="h">Проверка калорий <span class="r">${f1(err)}%</span></div><div class="note" style="text-align:left">${f1(t.p)}×4 + ${f1(t.c)}×4 + ${f1(t.f)}×9 = ${nb(f1(t.atw),'ккал')} против ${nb(f1(t.eat),'ккал')}, допуск 5% — есть ошибка в продуктах</div>`}</div>`}
+function summarySheet(){
  const ev=S.items.find(i=>i.type==='evening');
  const el=sheet(`<div class="sh"><span style="width:44px"></span><b>День закрыт ✓</b><button data-x>Готово</button></div>
- <div class="box"><table><tr><td>Расход</td><td>${nb(f2(t.exp),'ккал')}</td></tr><tr><td>Съедено</td><td>${nb(f2(t.eat),'ккал')}</td></tr><tr><td><b>${t.exp-t.eat>=0?'Дефицит':'Профицит'}</b></td><td><b>${nb(f2(Math.abs(t.exp-t.eat)),'ккал')}</b></td></tr></table></div>
- <div class="box"><table><tr><td>Белок</td><td class="${pOk?'g':'r'}">${nb(f1(t.p),'г')} ${pOk?'✓':'из '+S.cfg.protein}</td></tr><tr><td>Жир</td><td class="${fOk?'g':'r'}">${nb(f1(t.f),'г')} ${fOk?'✓':'из ≥'+S.cfg.fat}</td></tr><tr><td>Углеводы</td><td class="${cLow?'y':''}">${nb(f1(t.c),'г')} из ${nb(f1(t.cmax),'г')}</td></tr></table>${cLow?`<div class="note">Углеводов меньше ${S.cfg.carbMin} г — меньше лишнего белка, углеводы не урезать</div>`:''}</div>
- <div class="box">${err<=5?`<div class="h">Проверка калорий <span class="g">✓</span></div>`:`<div class="h">Проверка калорий <span class="r">${f1(err)}%</span></div><div class="note" style="text-align:left">${f1(t.p)}×4 + ${f1(t.c)}×4 + ${f1(t.f)}×9 = ${nb(f1(t.atw),'ккал')} против ${nb(f1(t.eat),'ккал')}, допуск 5% — есть ошибка в продуктах</div>`}</div>
+ <div data-day-sum>${daySumHTML()}</div>
  <div class="box">Энергия ${esc(ev?.energy??'—')}<div data-day-box>${stateBox()}</div></div>
  ${ev?'<button class="del" data-reopen>Открыть день заново</button>':''}`);
  el.querySelector('[data-x]').onclick=closeSheet;
@@ -604,6 +611,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe();sync()}});
 window.addEventListener('online',()=>sync());
+/* ждём отметку «в дневнике ✓» */
+setInterval(()=>{const x=document.hidden?null:dayState();if(x&&x.k==='sent'){if(x.fresh)sync();else renderSync()}},6e4);
 
 /* ---------- Старт ---------- */
 render();
