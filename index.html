@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="8">
+<meta name="app-version" content="9">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -86,6 +86,8 @@ button,.chip,.tile,.card{touch-action:manipulation;-webkit-user-select:none;user
 button:active,.card:active{transform:scale(.97);opacity:.85}
 #app{animation:fade .18s ease}@keyframes fade{from{opacity:.4}to{opacity:1}}
 .toast{animation:fade .2s ease}
+.scr{display:flex;gap:6px}.scr .row{flex:1}.scr .chip.mo{flex:none}
+.sum td{padding:5px 2px}.sum tr:first-child td{font-weight:650;font-size:17px}.sum .m{color:var(--mut);font-size:14px}
 </style>
 </head>
 <body>
@@ -155,6 +157,7 @@ const LASTDEF={
  str:{date:'16.12',reps:[10,9,8,7],m:40}
 };
 const LASTMEAL={"zav": {"date": "17.12", "items": [{"id": "rice", "n": "Рис сухой", "q": 50, "u": "г", "g": 50, "k": 350, "p": 6.5, "f": 1, "c": 79, "x": 0, "cls": "ФАКТ"}, {"id": "milk", "n": "Молоко 2.5%", "q": 270, "u": "мл", "g": 278.1, "k": 53, "p": 3, "f": 2.5, "c": 4.7, "x": 0, "cls": "ФАКТ"}, {"id": "butter", "n": "Масло сливочное", "q": 20, "u": "г", "g": 20, "k": 717, "p": 0.85, "f": 81.11, "c": 0.06, "x": 0, "cls": "ФАКТ"}, {"id": "zap1", "n": "Запеканка №1", "q": 100, "u": "г", "g": 100, "k": 140.447949526814, "p": 24.4179810725552, "f": 2.66561514195584, "c": 4.52365930599369, "x": 0, "cls": "ОЦЕНКА"}, {"id": "med", "n": "Мёд", "q": 40, "u": "г", "g": 40, "k": 320, "p": 1, "f": 0, "c": 80, "x": 0, "cls": "ФАКТ"}, {"id": "walnut", "n": "Грецкий орех", "q": 5, "u": "шт", "g": 15, "k": 654, "p": 15.2, "f": 65.2, "c": 13.7, "x": 0, "cls": "ОЦЕНКА"}]}, "obed": {"date": "17.12", "items": [{"id": "chicken", "n": "Куриная грудка варёная", "q": 120, "u": "г", "g": 120, "k": 165, "p": 31, "f": 3.57, "c": 0, "x": 0, "cls": "ФАКТ"}, {"id": "lav", "n": "Лаваш мини", "q": 50, "u": "г", "g": 50, "k": 209, "p": 6.8, "f": 0.8, "c": 43.7, "x": 0, "cls": "ФАКТ"}, {"id": "kef25", "n": "Кефир 2.5%", "q": 300, "u": "мл", "g": 309, "k": 53, "p": 2.9, "f": 2.5, "c": 4, "x": 0, "cls": "ОЦЕНКА"}, {"id": "fiber", "n": "Клетчатка с ягодами", "q": 30, "u": "г", "g": 30, "k": 230, "p": 13, "f": 3, "c": 13, "x": 0, "cls": "ОЦЕНКА"}, {"id": "cashew", "n": "Кешью", "q": 7, "u": "шт", "g": 10.5, "k": 574, "p": 15.3, "f": 46.4, "c": 32.7, "x": 0, "cls": "ОЦЕНКА"}, {"id": "hurma", "n": "Хурма королёк", "q": 250, "u": "г", "g": 250, "k": 70, "p": 0.58, "f": 0.19, "c": 18.6, "x": 0, "cls": "ФАКТ"}]}, "pold": {"date": "17.12", "items": [{"id": "deli", "n": "Делигранде 2%", "q": 250, "u": "г", "g": 250, "k": 65, "p": 8.5, "f": 2, "c": 3.3, "x": 0, "cls": "ФАКТ"}, {"id": "zap1", "n": "Запеканка №1", "q": 100, "u": "г", "g": 100, "k": 140.447949526814, "p": 24.4179810725552, "f": 2.66561514195584, "c": 4.52365930599369, "x": 0, "cls": "ОЦЕНКА"}]}};
+const LASTSCR={tread:440,ell:370,bike:430};
 const TR={tread:'Дорожка',ell:'Эллипс',bike:'Велик',str:'Силовая'};
 
 /* ---------- Утилиты ---------- */
@@ -271,7 +274,7 @@ function cardHTML(it){
   if(it.kind==='tread')d=it.segs.map(g=>`<span class="u">${esc(g.a)}% · ${nb(esc(g.v),'км/ч')} · ${nb(esc(g.m),'мин')}</span>`).join(' → ');
   else if(it.kind==='str')d=line([esc((it.reps||[]).join('+'))+' = '+(it.reps||[]).reduce((a,b)=>a+b,0),nb(esc(it.m),'мин')]);
   else d=it.segs.map(g=>`<span class="u">ур. ${esc(g.l)} · ${nb(esc(g.m),'мин')}</span>`).join(' → ');
-  return `<button class="card" data-act="train" data-id="${esc(it._id)}"><div class="h">${esc(TR[it.kind]||'Тренировка')} <span class="t">${esc(it.t||'')}</span></div>${d}<br>RPE ${esc(it.rpe)}<br><span class="k">+${nb(f2(it.kcal||0),'ккал')}</span></button>`}
+  return `<button class="card" data-act="train" data-id="${esc(it._id)}"><div class="h">${esc(TR[it.kind]||'Тренировка')} <span class="t">${esc(it.t||'')}</span></div>${d}<br>RPE ${esc(it.rpe)}<br><span class="k">+${nb(f2(it.kcal||0),'ккал')}</span>${it.screen?` <span class="t">· на экране ${nb(esc(it.screen),'ккал')}</span>`:''}</button>`}
  if(it.type==='meal'){const k=(it.items||[]).reduce((s,x)=>s+nut(x).k,0);
   return `<button class="card" data-act="meal" data-slot="${esc(it._id)}"><div class="h">${esc(it.name)} <span class="t">${esc(it.t||'')}</span></div>${line((it.items||[]).map(x=>esc(x.n)+' '+nb(esc(x.q),esc(x.u==='шт'&&x.id==='walnut'?'пол.':x.u))))}<br><span class="k">${nb(f1(k),'ккал')}</span>${it.by==='chat'?' <span class="t">· из чата</span>':''}</button>`}
  if(it.type==='evening')return '';
@@ -355,6 +358,9 @@ async function trainSheet(id){
  el.querySelector('[data-kind]').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||ex)return;kind=b.dataset.k;st=blank(kind);seg=1;el.querySelectorAll('[data-kind] button').forEach(x=>x.classList.toggle('on',x===b));draw()});
  function lastText(l){if(l.kind==='str'||l.reps)return `${l.reps.join('+')} · ${nb(l.m,'мин')}`;return l.segs.map(g=>g.a!=null?`${g.a}% · ${nb(g.v,'км/ч')} · ${nb(g.m,'мин')}`:`ур. ${g.l} · ${nb(g.m,'мин')}`).map(s=>`<span class="u">${esc(s)}</span>`).join(' → ')}
  function ready(){if(st.rpe==null)return false;if(kind==='str')return st.reps.some(x=>x)&&st.m;return st.segs.every(g=>g.m!=null&&(kind==='tread'?g.v!=null&&g.a!=null:g.l!=null))}
+ const lastScr=k=>{for(const h of hist){const t=h.items.find(i=>i.type==='train'&&i.kind===k&&i.screen);if(t)return t.screen}return LASTSCR[k]};
+ const filled=()=>kind==='str'?st.reps.some(x=>x)&&st.m:st.segs.every(g=>g.m!=null&&(kind==='tread'?g.v!=null&&g.a!=null:g.l!=null));
+ function sumHTML(){const k=filled()?nb(Math.round(trKcal({...st,kind})),'ккал'):'—';return `<table class="sum"><tr><td>Израсходовано</td><td class="g">${k}</td></tr>${kind!=='str'?`<tr class="m"><td>На экране</td><td>${st.screen?nb(st.screen,'ккал'):'—'}</td></tr>`:''}</table>`}
  function draw(){
   const l=lastOf(kind),body=el.querySelector('[data-body]');
   let h=(ex||!l)?'':`<div class="box last"><div><div class="q" style="margin:0">Прошлый раз · ${esc(l.date||'')}</div>${lastText(l)}</div><button class="ghost" data-rep>✓ повторить</button></div>`;
@@ -371,18 +377,21 @@ async function trainSheet(id){
    }else h+=`<div class="box"><div class="q">Уровень</div>${chips(Object.keys(kind==='ell'?ELL:BIKE),g.l??'').replace('class="row"','class="row" data-f="l"')}</div>`;
    h+=`<div class="box"><div class="q">Минут</div>${chips([3,5,10,15,20,25,30,35,40,45,50,60],g.m??'').replace('class="row"','class="row" data-f="m"')}</div>`;
   }
+  if(kind!=='str'){const b=lastScr(kind),v=[];for(let i=-6;i<=6;i++)if(b+i*5>0)v.push(b+i*5);if(st.screen&&!v.includes(st.screen)){v.push(st.screen);v.sort((a,c)=>a-c)}
+   h+=`<div class="box"><div class="q">Ккал на экране тренажёра<span>прошлый раз ${b}</span></div><div class="scr">${chips(v,st.screen??'').replace('class="row"','class="row" data-f="screen"')}<button class="chip mo" data-more>…</button></div></div>`}
   h+=`<div class="box"><div class="q">RPE (обязательно)</div>${chips([1,2,3,4,5,6,7,8,9,10],st.rpe??'').replace('class="row"','class="row" data-f="rpe"')}</div>`;
   const kc=ready()?trKcal({...st,kind}):null;
-  h+=`<div class="note">${kc!=null?'По ACSM/MET: '+nb(f2(kc),'ккал'):'Заполните все части и RPE'}</div><button class="go" data-save ${ready()?'':'disabled'}>Записать</button>${ex?'<button class="del" data-del>Удалить тренировку</button>':''}`;
-  body.innerHTML=h;centerOn(body);
-  body.querySelector('[data-rep]')?.addEventListener('click',()=>{const r=JSON.parse(JSON.stringify(l));st=kind==='str'?{kind,reps:r.reps.slice(),m:r.m,rpe:null}:{kind,segs:r.segs,rpe:null};draw()});
+  h+=`<div class="box" data-sum>${sumHTML()}</div><div class="note">${kc!=null?'':'Заполните все части и RPE'}</div><button class="go" data-save ${ready()?'':'disabled'}>Записать</button>${ex?'<button class="del" data-del>Удалить тренировку</button>':''}`;
+  body.innerHTML=h;centerOn(body);if(kind!=='str'&&!st.screen)hC(body.querySelector(`[data-f=screen] [data-v="${lastScr(kind)}"]`));
+  body.querySelector('[data-more]')?.addEventListener('click',()=>keypad('ккал',v=>{st.screen=Math.round(v)||null;draw()}));
+  body.querySelector('[data-rep]')?.addEventListener('click',()=>{const r=JSON.parse(JSON.stringify(l)),sc=st.screen;st=kind==='str'?{kind,reps:r.reps.slice(),m:r.m,rpe:null}:{kind,segs:r.segs,rpe:null,screen:sc};draw()});
   body.querySelector('[data-segs]')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;seg=+b.dataset.i;draw()});
   bindChips(body,'.row[data-f],.row[data-rep-i]',(row,v)=>{
    if(row.dataset.repI!=null)st.reps[+row.dataset.repI]=+v;
-   else{const f=row.dataset.f;if(f==='rpe')st.rpe=+v;else if(kind==='str')st.m=+v;else st.segs[seg][f]=+v}
-   const ok=ready();body.querySelector('[data-save]').disabled=!ok;body.querySelector('.note').textContent=ok?'По ACSM/MET: '+nb(f2(trKcal({...st,kind})),'ккал'):'Заполните все части и RPE'});
+   else{const f=row.dataset.f;if(f==='rpe')st.rpe=+v;else if(f==='screen')st.screen=+v;else if(kind==='str')st.m=+v;else st.segs[seg][f]=+v}
+   const ok=ready();body.querySelector('[data-save]').disabled=!ok;body.querySelector('.note').textContent=ok?'':'Заполните все части и RPE';body.querySelector('[data-sum]').innerHTML=sumHTML()});
   body.querySelector('[data-save]').onclick=async()=>{const doc={type:'train',kind,rpe:st.rpe,by:'app'};
-   if(kind==='str'){doc.reps=st.reps.filter(x=>x);doc.m=st.m}else doc.segs=st.segs;
+   if(kind==='str'){doc.reps=st.reps.filter(x=>x);doc.m=st.m}else{doc.segs=st.segs;if(st.screen)doc.screen=st.screen;if(ex?.km)doc.km=ex.km}
    doc.kcal=r2(trKcal(doc));doc.w=S.cfg.w;doc.ts=ex?.ts||stamp();doc.t=ex?.t||nowHM();
    if(await put(ex?ex._id:'train-'+Date.now(),doc)){closeSheet();toast('Тренировка записана')}};
   body.querySelector('[data-del]')?.addEventListener('click',async()=>{await drop(ex._id);closeSheet()});
@@ -474,7 +483,7 @@ function dayText(){
   if(it.type==='morning'){const a=[];for(const[k,n]of[['lay','лёг'],['sleep','уснул'],['wake','встал']])if(it[k])a.push(n+' '+it[k]);
    if(it.wakeups!=null)a.push('пробуждений '+it.wakeups);if(it.weight)a.push('вес '+f2(it.weight)+' кг');if(it.light)a.push('лёгкость '+it.light);if(it.alert!=null)a.push('до бодрости '+it.alert+' мин');L.push('Утро: '+a.join(', '))}
   if(it.type==='train'){let x;if(it.kind==='tread')x=it.segs.map(g=>`${g.a}% ${g.v} км/ч ${g.m} мин`).join(' → ');else if(it.kind==='str')x=`${(it.reps||[]).join('+')}, ${it.m} мин`;else x=it.segs.map(g=>`ур.${g.l} ${g.m} мин`).join(' → ');
-   L.push(`${TR[it.kind]} ${it.t||''}: ${x}, RPE ${it.rpe}`)}
+   L.push(`${TR[it.kind]} ${it.t||''}: ${x}, RPE ${it.rpe}${it.screen?`, экран ${it.screen} ккал`:''}`)}
   if(it.type==='meal')L.push(`${it.name} ${it.t||''}: `+(it.items||[]).map(x=>`${x.n} ${x.q} ${x.u}`+(x.u!=='г'?` (${r2(x.g)} г)`:'')+(String(x.id).startsWith('c')?` [новый: ${x.k}/${x.p}/${x.f}/${x.c} на 100 г]`:'')).join('; '))}
  const ev=S.items.find(i=>i.type==='evening');if(ev)L.push(`Энергия ${ev.energy}, день закрыт`);
  return L.join('\n')}
