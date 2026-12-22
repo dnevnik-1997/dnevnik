@@ -274,7 +274,7 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
-/* --- Что с закрытым днём: ушёл ли в хранилище и записан ли в дневник. Дневник заполняет Claude по проверкам в 09:00 и 23:00, копировать день в чат не нужно --- */
+/* --- Что с закрытым днём: ушёл ли в хранилище и записан ли в дневник. Дневник заполняет Claude по проверкам в 07:00 и 22:10 МСК, копировать день в чат не нужно --- */
 function dayState(){const st=peek(),day=st.days[S.date]||{},ev=day.evening;if(!ev||ev.deleted)return null;
  if(!tok())return{k:'off',s:'не отправлен',l:'Синхронизация выключена — день сам не уйдёт. Включите «⚙︎ Синхр.» вверху или скопируйте день в чат',copy:1};
  if((st.dirty||{})[S.date]){
@@ -283,7 +283,7 @@ function dayState(){const st=peek(),day=st.days[S.date]||{},ev=day.evening;if(!e
   return{k:'send',s:'отправляю…',l:'Отправляю…'}}
  const edited=Object.values(day).some(v=>v&&(v.deleted||v.by==='app')&&(v.u||0)>(ev.u||0));
  if(ev.closed&&!edited)return{k:'done',s:'в дневнике ✓ '+ev.closed,l:'Записан в дневник ✓ '+ev.closed};
- const h=new Date().getHours(),when=h<9?'около\u00a009:00':h<23?'около\u00a023:00':'завтра около\u00a009:00';
+ const d=new Date(),n=d.getHours()*60+d.getMinutes(),when=n<420?'около\u00a007:00':n<1330?'около\u00a022:10':'завтра около\u00a007:00';
  return ev.closed?{k:'sent',s:'изменения отправлены ✓',l:'Изменения отправлены ✓ Обновлю дневник '+when}:{k:'sent',s:'отправлен ✓',l:'Отправлен ✓ Запишу в дневник '+when}}
 function stateBox(){const x=dayState();return x?`<div>${esc(x.l)}</div>${x.copy?'<button class="go" data-copy style="margin-top:10px">📋 Скопировать день для чата</button>':''}`:''}
 function renderSync(){const e=document.querySelector('[data-sync]');if(e)e.textContent=S.sync||'';
