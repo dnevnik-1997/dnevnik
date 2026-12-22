@@ -270,11 +270,24 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
   /* записи, сделанные во время синхронизации, не затирать */
   const cur=load();for(const d of Object.keys(cur.days)){const m=mergeDay(st.days[d],cur.days[d]);if(JSON.stringify(m)!==JSON.stringify(st.days[d])){st.days[d]=m;st.dirty[d]=1;S.again=1}}
   for(const p of cur.custom||[])if(!st.custom.some(q=>q.id===p.id)){st.custom.push(p);S.again=1}
-  const before=JSON.stringify(S.items);save(st);S.sync=shotErr?'⚠ '+(shotErr.message||'скриншоты'):'✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify(S.items)!==before)render();else renderSync();
+  const before=JSON.stringify([S.items,S.yClosed]);save(st);S.sync=shotErr?'⚠ '+(shotErr.message||'скриншоты'):'✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify([S.items,S.yClosed])!==before)render();renderSync();
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
-function renderSync(){const e=document.querySelector('[data-sync]');if(e)e.textContent=S.sync||''}
+/* --- Что с закрытым днём: ушёл ли в хранилище и записан ли в дневник. Дневник заполняет Claude по проверкам в 09:00 и 23:00, копировать день в чат не нужно --- */
+function dayState(){const st=peek(),day=st.days[S.date]||{},ev=day.evening;if(!ev||ev.deleted)return null;
+ if(!tok())return{k:'off',s:'не отправлен',l:'Синхронизация выключена — день сам не уйдёт. Включите «⚙︎ Синхр.» вверху или скопируйте день в чат',copy:1};
+ if((st.dirty||{})[S.date]){
+  if((S.sync||'').startsWith('⚠'))return{k:'err',s:'не отправлен',l:'Не отправилось ('+S.sync.slice(2)+'). Повторю сам, когда снова откроете приложение',copy:1};
+  if(S.sync==='нет сети')return{k:'wait',s:'ждёт сети',l:'Нет сети. День сохранён в телефоне и уйдёт сам, когда откроете приложение с интернетом'};
+  return{k:'send',s:'отправляю…',l:'Отправляю…'}}
+ const edited=Object.values(day).some(v=>v&&(v.deleted||v.by==='app')&&(v.u||0)>(ev.u||0));
+ if(ev.closed&&!edited)return{k:'done',s:'в дневнике ✓ '+ev.closed,l:'Записан в дневник ✓ '+ev.closed};
+ const h=new Date().getHours(),when=h<9?'около\u00a009:00':h<23?'около\u00a023:00':'завтра около\u00a009:00';
+ return ev.closed?{k:'sent',s:'изменения отправлены ✓',l:'Изменения отправлены ✓ Обновлю дневник '+when}:{k:'sent',s:'отправлен ✓',l:'Отправлен ✓ Запишу в дневник '+when}}
+function stateBox(){const x=dayState();return x?`<div>${esc(x.l)}</div>${x.copy?'<button class="go" data-copy style="margin-top:10px">📋 Скопировать день для чата</button>':''}`:''}
+function renderSync(){const e=document.querySelector('[data-sync]');if(e)e.textContent=S.sync||'';
+ const x=dayState(),a=document.querySelector('[data-day-state]'),b=document.querySelector('[data-day-box]');if(a)a.textContent=x?x.s:'';if(b)b.innerHTML=stateBox()}
 function tokenSheet(){
  const el=sheet(`<div class="sh"><button data-x>Отмена</button><b>Синхронизация</b><span style="width:44px"></span></div><div class="box"><label for="tk">Ключ GitHub (fine-grained token)</label><input id="tk" type="password" autocomplete="off" placeholder="github_pat_…"><div class="note" style="text-align:left">Ключ хранится только в этом телефоне. Хранилище: ${REPO}</div></div><button class="go" data-ok>Сохранить и синхронизировать</button>${tok()?'<button class="del" data-off>Отключить синхронизацию</button>':''}`);
  el.querySelector('[data-x]').onclick=closeSheet;
@@ -325,7 +338,7 @@ function render(){
  if(!S.loaded)h+=`<div class="empty">Загружаю…</div>`;
  else if(!sorted.length)h+=`<div class="empty">День пуст. Начните с утра.</div>`;
  h+=sorted.map(cardHTML).join('');
- if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)}${ev.closed?' · в дневнике ✓ '+esc(ev.closed):''}</button><button class="evening" data-act="copy">📋 Скопировать день для чата</button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
+ if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)} · <span class="u" data-day-state>${esc((dayState()||{}).s||'')}</span></button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
  app.innerHTML=h;
  const hasM=S.items.some(i=>i.type==='morning');
  $('#bar').innerHTML=(hasM?'':`<button class="main" data-act="morning"><span class="bi">☀️</span>Утро</button>`)+`<button data-act="train"><span class="bi">🏃</span>Тренировка</button><button ${hasM?'class="main"':''} data-act="meal"><span class="bi">🍽</span>Еда</button><button data-act="snack"><span class="bi">🍎</span>Перекус</button>`}
@@ -561,11 +574,10 @@ function summarySheet(){
  <div class="box"><table><tr><td>Расход</td><td>${nb(f2(t.exp),'ккал')}</td></tr><tr><td>Съедено</td><td>${nb(f2(t.eat),'ккал')}</td></tr><tr><td><b>${t.exp-t.eat>=0?'Дефицит':'Профицит'}</b></td><td><b>${nb(f2(Math.abs(t.exp-t.eat)),'ккал')}</b></td></tr></table></div>
  <div class="box"><table><tr><td>Белок</td><td class="${pOk?'g':'r'}">${nb(f1(t.p),'г')} ${pOk?'✓':'из '+S.cfg.protein}</td></tr><tr><td>Жир</td><td class="${fOk?'g':'r'}">${nb(f1(t.f),'г')} ${fOk?'✓':'из ≥'+S.cfg.fat}</td></tr><tr><td>Углеводы</td><td class="${cLow?'y':''}">${nb(f1(t.c),'г')} из ${nb(f1(t.cmax),'г')}</td></tr></table>${cLow?`<div class="note">Углеводов меньше ${S.cfg.carbMin} г — меньше лишнего белка, углеводы не урезать</div>`:''}</div>
  <div class="box">${err<=5?`<div class="h">Проверка калорий <span class="g">✓</span></div>`:`<div class="h">Проверка калорий <span class="r">${f1(err)}%</span></div><div class="note" style="text-align:left">${f1(t.p)}×4 + ${f1(t.c)}×4 + ${f1(t.f)}×9 = ${nb(f1(t.atw),'ккал')} против ${nb(f1(t.eat),'ккал')}, допуск 5% — есть ошибка в продуктах</div>`}</div>
- <div class="box">Энергия ${esc(ev?.energy??'—')} · запишу в дневник утром</div>
- <button class="go" data-copy>📋 Скопировать день для чата</button>
+ <div class="box">Энергия ${esc(ev?.energy??'—')}<div data-day-box>${stateBox()}</div></div>
  ${ev?'<button class="del" data-reopen>Открыть день заново</button>':''}`);
  el.querySelector('[data-x]').onclick=closeSheet;
- el.querySelector('[data-copy]').onclick=copySheet;
+ el.querySelector('[data-day-box]').addEventListener('click',e=>{if(e.target.closest('[data-copy]'))copySheet()});
  el.querySelector('[data-reopen]')?.addEventListener('click',async()=>{await drop('evening');closeSheet()})}
 
 const MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -588,10 +600,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='snack')mealSheet('per');
  else if(a==='evening')eveningSheet();
  else if(a==='summary')summarySheet();
- else if(a==='copy')copySheet();
  else if(a==='import')importSheet();
  else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe();sync()}});
+window.addEventListener('online',()=>sync());
 
 /* ---------- Старт ---------- */
 render();
