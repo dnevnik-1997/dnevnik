@@ -327,7 +327,7 @@ function readCfg(){const m=location.hash.match(/c=([\d.,]+)/);let c=null;
 /* ---------- Рендер главного экрана ---------- */
 function headerTiles(t){
  if(S.cfg.rest){const n=(v,l)=>`<div><div class="n">${v}</div><div class="l">${l}</div></div>`; /* перерыв: без цели и остатка, только съеденное, если внесено */
-  return `<div class="rest">Перерыв до ${dm(S.cfg.rest)}</div>`+(t.eat?`<div class="rem">${n(f1(t.eat),'съедено, ккал')}${n(f1(t.p),'белок, г')}${n(f1(t.f),'жир, г')}</div>`:'')}
+  return `<div class="rest">${S.date>S.cfg.rest?'Новая цель ещё не задана':'Перерыв до '+dm(S.cfg.rest)}</div>`+(t.eat?`<div class="rem">${n(f1(t.eat),'съедено, ккал')}${n(f1(t.p),'белок, г')}${n(f1(t.f),'жир, г')}</div>`:'')}
  const pp=t.p-S.cfg.protein,ff=t.f-S.cfg.fat;
  const kc=t.left>=0?'g':'r';
  return `<div class="rem"><div><div class="n ${kc}">${f1(Math.abs(t.left))}</div><div class="l">${t.left>=0?'ккал до цели':'ккал сверх цели'}</div></div>
