@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="11">
+<meta name="app-version" content="12">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -100,6 +100,7 @@ button:active,.card:active{transform:scale(.97);opacity:.85}
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut);margin-top:4px}.key i{display:inline-block;margin-right:5px;vertical-align:middle}
 .rz p{margin:0 0 4px;font-size:15px;line-height:1.4}.rz .h{margin-bottom:4px}.rz.nx{background:light-dark(#e8effc,#16233d)}
 .wn{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}.wn button{color:var(--acc);font-size:22px;min-width:44px;min-height:44px}.wn button:disabled{opacity:.25}
+.rest{background:light-dark(#e8effc,#16233d);color:var(--ink);border-radius:14px;padding:10px;margin-bottom:8px;text-align:center;font-weight:600;font-size:15px}
 </style>
 </head>
 <body>
@@ -205,7 +206,7 @@ function trKcal(tr){
  if(tr.kind==='bike')return tr.segs.reduce((s,g)=>s+perMin(BIKE[g.l]||0)*g.m,0);
  if(tr.kind==='str')return perMin(3.5)*tr.m;
  return 0}
-/* Цели приходят из config.json хранилища: {goals:[{from:'ГГГГ-ММ-ДД',base,deficit,…}]}. Каждая запись действует с даты from, прошлые дни считаются по своим целям; deficit < 0 — набор. Нет файла — цели из ссылки */
+/* Цели приходят из config.json хранилища: {goals:[{from:'ГГГГ-ММ-ДД',base,deficit,…}]}. Каждая запись действует с даты from, прошлые дни считаются по своим целям; deficit < 0 — набор; rest:'ГГГГ-ММ-ДД' — перерыв до этой даты: цели и остатка нет, еду и закрытие дня вносит по желанию. Нет файла — цели из ссылки */
 const LINKCFG=S.cfg;
 function cfgFor(d){const g=((peek().files||{}).config||{}).goals;if(!Array.isArray(g))return LINKCFG;
  const x=g.filter(a=>a.from<=d&&a.base>0).sort((a,b)=>a.from<b.from?1:-1)[0];return x||LINKCFG}
@@ -224,7 +225,7 @@ function peek(){if(!MEM)load();return MEM||{days:{},custom:[]}}
 function save(st){MEM=JSON.parse(JSON.stringify(st));try{localStorage.setItem(KEY,JSON.stringify(st));return true}catch(e){toast('Память телефона недоступна — запись не сохранена');return false}}
 function dayItems(d){const st=peek();const day=st.days[d]||{};return Object.entries(day).filter(([k,v])=>v&&!v.deleted).map(([k,v])=>({_id:k,...v}))}
 function subscribe(){S.cfg=cfgFor(S.date);S.items=dayItems(S.date);S.loaded=true;checkYesterday();render()}
-function checkYesterday(){if(S.date!==today()){S.yClosed=true;return}const y=dayItems(addDays(S.date,-1));S.yClosed=!y.length||y.some(i=>i.type==='evening')}
+function checkYesterday(){if(S.date!==today()){S.yClosed=true;return}const y=dayItems(addDays(S.date,-1));S.yClosed=!y.length||!!cfgFor(addDays(S.date,-1)).rest||y.some(i=>i.type==='evening')}
 async function history(n=14){const out=[];for(let i=1;i<=n;i++){const d=addDays(S.date,-i);out.push({d,items:dayItems(d)})}return out}
 async function put(id,data){const st=load();st.days[S.date]=st.days[S.date]||{};st.days[S.date][id]={...data,u:Date.now()};st.dirty=st.dirty||{};st.dirty[S.date]=1;if(!save(st))return false;subscribe();sync();return true}
 async function drop(id){const st=load();if(st.days[S.date]&&st.days[S.date][id]){st.days[S.date][id]={deleted:true,u:Date.now()};st.dirty=st.dirty||{};st.dirty[S.date]=1}save(st);subscribe();sync()}
@@ -325,6 +326,8 @@ function readCfg(){const m=location.hash.match(/c=([\d.,]+)/);let c=null;
 
 /* ---------- Рендер главного экрана ---------- */
 function headerTiles(t){
+ if(S.cfg.rest){const n=(v,l)=>`<div><div class="n">${v}</div><div class="l">${l}</div></div>`; /* перерыв: без цели и остатка, только съеденное, если внесено */
+  return `<div class="rest">${S.date>S.cfg.rest?'Новая цель ещё не задана':'Перерыв до '+dm(S.cfg.rest)}</div>`+(t.eat?`<div class="rem">${n(f1(t.eat),'съедено, ккал')}${n(f1(t.p),'белок, г')}${n(f1(t.f),'жир, г')}</div>`:'')}
  const pp=t.p-S.cfg.protein,ff=t.f-S.cfg.fat;
  const kc=t.left>=0?'g':'r';
  return `<div class="rem"><div><div class="n ${kc}">${f1(Math.abs(t.left))}</div><div class="l">${t.left>=0?'ккал до цели':'ккал сверх цели'}</div></div>
@@ -632,14 +635,18 @@ function weightChart(end,goal){const W=340,H=178,L=26,R=8,T=10,B=22,n=28,D=Array
  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block" font-size="11" fill="var(--mut)" role="img" aria-label="Вес за 4 недели">${g}</svg><div class="key"><span><i style="width:16px;height:3px;border-radius:2px;background:var(--acc)"></i>среднее за 7 дней</span><span><i style="width:6px;height:6px;border-radius:50%;background:#a9a9af"></i>вес утром</span>${goal?`<span><i style="width:16px;border-top:2px dashed var(--grn)"></i>цель ${goal}</span>`:''}</div>`}
 function weightTab(){const T=today(),cfg=cfgFor(T);let end=null;for(let i=0;i<14&&!end;i++)if(weightOn(addDays(T,-i)))end=addDays(T,-i);
  if(!end)return '<div class="empty">Веса пока нет. Он появится после записи в «Утро».</div>';
- const a=avg7(end),b=avg7(addDays(end,-7)),goal=cfg.goalWeight,rows=[[end===T?'Сегодня утром':'Последний вес, '+dm(end),nb(f2(weightOn(end)),'кг')]];
+ const a=avg7(end),b=avg7(addDays(end,-7)),goal=cfg.rest?null:cfg.goalWeight,rows=[[end===T?'Сегодня утром':'Последний вес, '+dm(end),nb(f2(weightOn(end)),'кг')]];
  if(goal&&a!=null)rows.push(cfg.deficit>0&&a<=goal?['Цель по среднему','<span class="g">достигнута ✓</span>']:['До цели по среднему',nb(f2(Math.abs(a-goal)),'кг')]);
  return `<div class="box"><div class="q">Средний вес за 7 дней</div>${a==null?'<div class="t">Мало взвешиваний, нужно хотя бы 4</div>':`<div class="big">${f2(a)} <small>кг</small></div>${b==null?'':`<div style="font-size:15px;margin-top:4px"><b>${a<b?'−':'+'}${nb(f2(Math.abs(a-b)),'кг')}</b> <span class="t">к прошлым 7 дням</span></div>`}`}</div>
  <div class="box"><div class="q">4 недели, кг</div>${weightChart(end,goal)}</div>
  <div class="box"><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table></div>`}
+/* перерыв: вместо калорий — вес, сон, тренировки */
+function restWeek(from,R){const K={tread:'Дорожка',ell:'Эллипс',bike:'Велик',str:'Силовая'},sl=R.filter(r=>r.s).map(r=>r.s),fd=R.some(r=>r.has);
+ return `<div class="box"><div class="q" style="margin:0">${dm(from)} – ${dm(addDays(from,6))}</div></div><div class="box"><table class="wk"><tr><th>День</th>${fd?'<th>Съедено</th>':''}<th>Вес</th><th>Сон</th><th>Тренировка</th></tr>${R.map(r=>`<tr><td>${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][fromIso(r.d).getDay()]} ${dm(r.d)}</td>${fd?`<td>${r.has?Math.round(r.t.eat):'—'}</td>`:''}<td>${weightOn(r.d)?f2(weightOn(r.d)):'—'}</td><td>${r.s?nb(f1(r.s),'ч'):'—'}</td><td>${dayItems(r.d).filter(x=>x.type==='train').map(x=>K[x.kind]).join(', ')||'—'}</td></tr>`).join('')}</table></div>${sl.length?`<div class="box"><table><tr><td>Сон в среднем</td><td>${nb(f1(mean(sl)),'ч')}</td></tr></table></div>`:''}`}
 function weekTab(){const T=today(),from=addDays(T,-((fromIso(T).getDay()+6)%7)),R=[];
  for(let i=0;i<7;i++){const d=addDays(from,i);if(d>T)break;const it=dayItems(d),cfg=cfgFor(d),m=it.find(x=>x.type==='morning')||{};
   R.push({d,now:d===T,has:it.some(x=>x.type==='meal'),cfg,t:totals(it,cfg),s:m.sleep&&m.wake?((toMin(m.wake)-toMin(m.sleep)+1440)%1440)/60:null})}
+ if(cfgFor(T).rest)return restWeek(from,R);
  const c=R.filter(r=>r.has&&!r.now),sl=R.filter(r=>r.s).map(r=>r.s),lf=c.length?mean(c.map(r=>r.t.left)):0,cfg=cfgFor(T),n0=x=>Math.round(x);
  return `<div class="box"><div class="q">${dm(from)} – ${dm(addDays(from,6))}</div>${c.length?`<div class="big">${n0(Math.abs(lf))} <small>ккал в день</small></div><div class="t" style="margin-top:4px;font-size:15px">${lf>=0?'в среднем не доедаешь до цели':'в среднем сверх цели'}</div>`:'<div class="t">Среднее появится после первого полного дня</div>'}</div>
  <div class="box"><table class="wk"><tr><th>День</th><th>Съедено</th><th>Цель</th><th>До цели</th></tr>${R.map(r=>{const l=n0(r.t.left),v=l<0?'сверх '+-l:l;return `<tr><td>${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][fromIso(r.d).getDay()]} ${dm(r.d)}${r.now?' <span class="t">идёт</span>':''}</td><td>${r.has?n0(r.t.eat):'—'}</td><td>${n0(r.t.target)}</td><td>${!r.has?'—':r.now?v:`<b class="${Math.abs(l)>100?'y':'g'}">${v}</b>`}</td></tr>`}).join('')}</table></div>
@@ -664,7 +671,7 @@ function eveningSheet(){
  el.querySelector('[data-ok]').onclick=async()=>{if(await put('evening',{type:'evening',energy:en,ts:stamp(),t:nowHM(),by:'app'})){closeSheet();summarySheet()}}}
 /* Итог закрытого дня; обновляется, если после закрытия добавили еду */
 function daySumHTML(){
- const t=totals(S.items);const err=t.eat?Math.abs(t.eat-t.atw)/t.eat*100:0;
+ const t=totals(S.items);if(S.cfg.rest)return `<div class="box">${t.eat?`<table>${[['Съедено',nb(f2(t.eat),'ккал')],['Белок',nb(f1(t.p),'г')],['Жир',nb(f1(t.f),'г')],['Углеводы',nb(f1(t.c),'г')]].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`:'Перерыв, еда не записана'}</div>`;const err=t.eat?Math.abs(t.eat-t.atw)/t.eat*100:0;
  const pOk=t.p>=S.cfg.protein,fOk=t.f>=S.cfg.fat,cLow=t.c<S.cfg.carbMin;
  return `<div class="box"><table><tr><td>Расход</td><td>${nb(f2(t.exp),'ккал')}</td></tr><tr><td>Съедено</td><td>${nb(f2(t.eat),'ккал')}</td></tr><tr><td><b>${t.exp-t.eat>=0?'Дефицит':'Профицит'}</b></td><td><b>${nb(f2(Math.abs(t.exp-t.eat)),'ккал')}</b></td></tr></table></div>
  <div class="box"><table><tr><td>Белок</td><td class="${pOk?'g':'r'}">${nb(f1(t.p),'г')} ${pOk?'✓':'из '+S.cfg.protein}</td></tr><tr><td>Жир</td><td class="${fOk?'g':'r'}">${nb(f1(t.f),'г')} ${fOk?'✓':'из ≥'+S.cfg.fat}</td></tr><tr><td>Углеводы</td><td class="${cLow?'y':''}">${nb(f1(t.c),'г')} из ${nb(f1(t.cmax),'г')}</td></tr></table>${cLow?`<div class="note">Углеводов меньше ${S.cfg.carbMin} г — меньше лишнего белка, углеводы не урезать</div>`:''}</div>
