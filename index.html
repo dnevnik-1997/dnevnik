@@ -100,6 +100,7 @@ button:active,.card:active{transform:scale(.97);opacity:.85}
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut);margin-top:4px}.key i{display:inline-block;margin-right:5px;vertical-align:middle}
 .rz p{margin:0 0 4px;font-size:15px;line-height:1.4}.rz .h{margin-bottom:4px}.rz.nx{background:light-dark(#e8effc,#16233d)}
 .wn{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}.wn button{color:var(--acc);font-size:22px;min-width:44px;min-height:44px}.wn button:disabled{opacity:.25}
+.rest{background:light-dark(#e8effc,#16233d);color:var(--ink);border-radius:14px;padding:10px;margin-bottom:8px;text-align:center;font-weight:600;font-size:15px}
 </style>
 </head>
 <body>
@@ -205,7 +206,7 @@ function trKcal(tr){
  if(tr.kind==='bike')return tr.segs.reduce((s,g)=>s+perMin(BIKE[g.l]||0)*g.m,0);
  if(tr.kind==='str')return perMin(3.5)*tr.m;
  return 0}
-/* Цели приходят из config.json хранилища: {goals:[{from:'ГГГГ-ММ-ДД',base,deficit,…}]}. Каждая запись действует с даты from, прошлые дни считаются по своим целям; deficit < 0 — набор; rest:'ГГГГ-ММ-ДД' — перерыв до этой даты: еду и калории не считаем, день закрывать не нужно. Нет файла — цели из ссылки */
+/* Цели приходят из config.json хранилища: {goals:[{from:'ГГГГ-ММ-ДД',base,deficit,…}]}. Каждая запись действует с даты from, прошлые дни считаются по своим целям; deficit < 0 — набор; rest:'ГГГГ-ММ-ДД' — перерыв до этой даты: цели и остатка нет, еду и закрытие дня вносит по желанию. Нет файла — цели из ссылки */
 const LINKCFG=S.cfg;
 function cfgFor(d){const g=((peek().files||{}).config||{}).goals;if(!Array.isArray(g))return LINKCFG;
  const x=g.filter(a=>a.from<=d&&a.base>0).sort((a,b)=>a.from<b.from?1:-1)[0];return x||LINKCFG}
@@ -325,7 +326,8 @@ function readCfg(){const m=location.hash.match(/c=([\d.,]+)/);let c=null;
 
 /* ---------- Рендер главного экрана ---------- */
 function headerTiles(t){
- if(S.cfg.rest)return `<div class="card" style="text-align:center;padding:14px"><div class="h" style="justify-content:center;font-size:17px">Перерыв до ${dm(S.cfg.rest)}</div>Калории не считаем</div>`;
+ if(S.cfg.rest){const n=(v,l)=>`<div><div class="n">${v}</div><div class="l">${l}</div></div>`; /* перерыв: без цели и остатка, только съеденное, если внесено */
+  return `<div class="rest">Перерыв до ${dm(S.cfg.rest)}</div>`+(t.eat?`<div class="rem">${n(f1(t.eat),'съедено, ккал')}${n(f1(t.p),'белок, г')}${n(f1(t.f),'жир, г')}</div>`:'')}
  const pp=t.p-S.cfg.protein,ff=t.f-S.cfg.fat;
  const kc=t.left>=0?'g':'r';
  return `<div class="rem"><div><div class="n ${kc}">${f1(Math.abs(t.left))}</div><div class="l">${t.left>=0?'ккал до цели':'ккал сверх цели'}</div></div>
@@ -343,7 +345,7 @@ function cardHTML(it){
   if(it.kind==='tread')d=it.segs.map(g=>`<span class="u">${esc(g.a)}% · ${nb(esc(g.v),'км/ч')} · ${nb(esc(g.m),'мин')}</span>`).join(' → ');
   else if(it.kind==='str')d=line([esc((it.reps||[]).join('+'))+' = '+(it.reps||[]).reduce((a,b)=>a+b,0),nb(esc(it.m),'мин')]);
   else d=it.segs.map(g=>`<span class="u">ур. ${esc(g.l)} · ${nb(esc(g.m),'мин')}</span>`).join(' → ');
-  return `<button class="card" data-act="train" data-id="${esc(it._id)}"><div class="h">${esc(TR[it.kind]||'Тренировка')} <span class="t">${esc(it.t||'')}</span></div>${d}<br>RPE ${esc(it.rpe)}${S.cfg.rest?'</button>':`<br><span class="k">+${nb(f2(it.kcal||0),'ккал')}</span>${it.screen?` <span class="t">· на экране ${nb(esc(it.screen),'ккал')}</span>`:''}</button>`}`}
+  return `<button class="card" data-act="train" data-id="${esc(it._id)}"><div class="h">${esc(TR[it.kind]||'Тренировка')} <span class="t">${esc(it.t||'')}</span></div>${d}<br>RPE ${esc(it.rpe)}<br><span class="k">+${nb(f2(it.kcal||0),'ккал')}</span>${it.screen?` <span class="t">· на экране ${nb(esc(it.screen),'ккал')}</span>`:''}</button>`}
  if(it.type==='meal'){const k=(it.items||[]).reduce((s,x)=>s+nut(x).k,0);
   return `<button class="card" data-act="meal" data-slot="${esc(it._id)}"><div class="h">${esc(it.name)} <span class="t">${esc(it.t||'')}</span></div>${line((it.items||[]).map(x=>esc(x.n)+' '+nb(esc(x.q),esc(x.u==='шт'&&x.id==='walnut'?'пол.':x.u))))}<br><span class="k">${nb(f1(k),'ккал')}</span>${it.by==='chat'?' <span class="t">· из чата</span>':''}</button>`}
  if(it.type==='evening'||it.type==='shots')return '';
@@ -362,10 +364,10 @@ function render(){
  if(!S.loaded)h+=`<div class="empty">Загружаю…</div>`;
  else if(!sorted.length)h+=`<div class="empty">День пуст. Начните с утра.</div>`;
  h+=sorted.map(cardHTML).join('');
- if(S.loaded&&sorted.length&&(ev||!S.cfg.rest))h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)} · <span class="u" data-day-state>${esc((dayState()||{}).s||'')}</span></button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
+ if(S.loaded&&sorted.length)h+=ev?`<button class="evening closed" data-act="summary">День закрыт ✓ · энергия ${esc(ev.energy)} · <span class="u" data-day-state>${esc((dayState()||{}).s||'')}</span></button>`:`<button class="evening" data-act="evening">🌙 Вечер: энергия и «День закрыт»</button>`;
  app.innerHTML=h;const sm=document.querySelector('[data-day-sum]');if(sm)sm.innerHTML=daySumHTML();
  const hasM=S.items.some(i=>i.type==='morning');
- $('#bar').innerHTML=(hasM?'':`<button class="main" data-act="morning"><span class="bi">☀️</span>Утро</button>`)+`<button data-act="train"><span class="bi">🏃</span>Тренировка</button>`+(S.cfg.rest?'':`<button ${hasM?'class="main"':''} data-act="meal"><span class="bi">🍽</span>Еда</button><button data-act="snack"><span class="bi">🍎</span>Перекус</button>`)}
+ $('#bar').innerHTML=(hasM?'':`<button class="main" data-act="morning"><span class="bi">☀️</span>Утро</button>`)+`<button data-act="train"><span class="bi">🏃</span>Тренировка</button><button ${hasM?'class="main"':''} data-act="meal"><span class="bi">🍽</span>Еда</button><button data-act="snack"><span class="bi">🍎</span>Перекус</button>`}
 
 /* ---------- Листы ---------- */
 let sheetStack=[];
@@ -639,8 +641,8 @@ function weightTab(){const T=today(),cfg=cfgFor(T);let end=null;for(let i=0;i<14
  <div class="box"><div class="q">4 недели, кг</div>${weightChart(end,goal)}</div>
  <div class="box"><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table></div>`}
 /* перерыв: вместо калорий — вес, сон, тренировки */
-function restWeek(from,R){const K={tread:'Дорожка',ell:'Эллипс',bike:'Велик',str:'Силовая'},sl=R.filter(r=>r.s).map(r=>r.s);
- return `<div class="box"><div class="q" style="margin:0">${dm(from)} – ${dm(addDays(from,6))}</div></div><div class="box"><table class="wk"><tr><th>День</th><th>Вес</th><th>Сон</th><th>Тренировка</th></tr>${R.map(r=>`<tr><td>${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][fromIso(r.d).getDay()]} ${dm(r.d)}</td><td>${weightOn(r.d)?f2(weightOn(r.d)):'—'}</td><td>${r.s?nb(f1(r.s),'ч'):'—'}</td><td>${dayItems(r.d).filter(x=>x.type==='train').map(x=>K[x.kind]).join(', ')||'—'}</td></tr>`).join('')}</table></div>${sl.length?`<div class="box"><table><tr><td>Сон в среднем</td><td>${nb(f1(mean(sl)),'ч')}</td></tr></table></div>`:''}`}
+function restWeek(from,R){const K={tread:'Дорожка',ell:'Эллипс',bike:'Велик',str:'Силовая'},sl=R.filter(r=>r.s).map(r=>r.s),fd=R.some(r=>r.has);
+ return `<div class="box"><div class="q" style="margin:0">${dm(from)} – ${dm(addDays(from,6))}</div></div><div class="box"><table class="wk"><tr><th>День</th>${fd?'<th>Съедено</th>':''}<th>Вес</th><th>Сон</th><th>Тренировка</th></tr>${R.map(r=>`<tr><td>${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][fromIso(r.d).getDay()]} ${dm(r.d)}</td>${fd?`<td>${r.has?Math.round(r.t.eat):'—'}</td>`:''}<td>${weightOn(r.d)?f2(weightOn(r.d)):'—'}</td><td>${r.s?nb(f1(r.s),'ч'):'—'}</td><td>${dayItems(r.d).filter(x=>x.type==='train').map(x=>K[x.kind]).join(', ')||'—'}</td></tr>`).join('')}</table></div>${sl.length?`<div class="box"><table><tr><td>Сон в среднем</td><td>${nb(f1(mean(sl)),'ч')}</td></tr></table></div>`:''}`}
 function weekTab(){const T=today(),from=addDays(T,-((fromIso(T).getDay()+6)%7)),R=[];
  for(let i=0;i<7;i++){const d=addDays(from,i);if(d>T)break;const it=dayItems(d),cfg=cfgFor(d),m=it.find(x=>x.type==='morning')||{};
   R.push({d,now:d===T,has:it.some(x=>x.type==='meal'),cfg,t:totals(it,cfg),s:m.sleep&&m.wake?((toMin(m.wake)-toMin(m.sleep)+1440)%1440)/60:null})}
@@ -669,7 +671,7 @@ function eveningSheet(){
  el.querySelector('[data-ok]').onclick=async()=>{if(await put('evening',{type:'evening',energy:en,ts:stamp(),t:nowHM(),by:'app'})){closeSheet();summarySheet()}}}
 /* Итог закрытого дня; обновляется, если после закрытия добавили еду */
 function daySumHTML(){
- const t=totals(S.items);const err=t.eat?Math.abs(t.eat-t.atw)/t.eat*100:0;
+ const t=totals(S.items);if(S.cfg.rest)return `<div class="box">${t.eat?`<table>${[['Съедено',nb(f2(t.eat),'ккал')],['Белок',nb(f1(t.p),'г')],['Жир',nb(f1(t.f),'г')],['Углеводы',nb(f1(t.c),'г')]].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`:'Перерыв, еда не записана'}</div>`;const err=t.eat?Math.abs(t.eat-t.atw)/t.eat*100:0;
  const pOk=t.p>=S.cfg.protein,fOk=t.f>=S.cfg.fat,cLow=t.c<S.cfg.carbMin;
  return `<div class="box"><table><tr><td>Расход</td><td>${nb(f2(t.exp),'ккал')}</td></tr><tr><td>Съедено</td><td>${nb(f2(t.eat),'ккал')}</td></tr><tr><td><b>${t.exp-t.eat>=0?'Дефицит':'Профицит'}</b></td><td><b>${nb(f2(Math.abs(t.exp-t.eat)),'ккал')}</b></td></tr></table></div>
  <div class="box"><table><tr><td>Белок</td><td class="${pOk?'g':'r'}">${nb(f1(t.p),'г')} ${pOk?'✓':'из '+S.cfg.protein}</td></tr><tr><td>Жир</td><td class="${fOk?'g':'r'}">${nb(f1(t.f),'г')} ${fOk?'✓':'из ≥'+S.cfg.fat}</td></tr><tr><td>Углеводы</td><td class="${cLow?'y':''}">${nb(f1(t.c),'г')} из ${nb(f1(t.cmax),'г')}</td></tr></table>${cLow?`<div class="note">Углеводов меньше ${S.cfg.carbMin} г — меньше лишнего белка, углеводы не урезать</div>`:''}</div>
