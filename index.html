@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="10">
+<meta name="app-version" content="11">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -94,6 +94,12 @@ button:active,.card:active{transform:scale(.97);opacity:.85}
 .toast{animation:fade .2s ease}
 .scr{display:flex;gap:6px}.scr .row{flex:1}.scr .chip.mo{flex:none}
 .sum td{padding:5px 2px}.sum tr:first-child td{font-weight:650;font-size:17px}.sum .m{color:var(--mut);font-size:14px}
+.hh{display:flex;justify-content:space-between;align-items:center;margin:2px 0 10px}.hh h1{margin:0}.hh button{color:var(--acc);font-weight:600;font-size:15px;min-height:44px;padding:0 4px}
+.big{font-size:36px;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}.big small{font-size:17px;font-weight:500;color:var(--mut)}
+.wk th{font-size:12px;color:var(--mut);font-weight:600;text-align:right;padding:2px;white-space:nowrap}.wk th:first-child{text-align:left}.wk td{padding:8px 2px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut);margin-top:4px}.key i{display:inline-block;margin-right:5px;vertical-align:middle}
+.rz p{margin:0 0 4px;font-size:15px;line-height:1.4}.rz .h{margin-bottom:4px}.rz.nx{background:light-dark(#e8effc,#16233d)}
+.wn{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}.wn button{color:var(--acc);font-size:22px;min-width:44px;min-height:44px}.wn button:disabled{opacity:.25}
 </style>
 </head>
 <body>
@@ -103,7 +109,7 @@ button:active,.card:active{transform:scale(.97);opacity:.85}
 <script>
 {
 /* ---------- Конфигурация (по умолчанию; перекрывается документом config/main) ---------- */
-const DEF=null; /* настройки приходят из ссылки (#c=база,дефицит,белок,жир,минУгл,вес_формул,последний_вес) и хранятся только в телефоне */
+const DEF=null; /* цели приходят из config.json закрытого хранилища; ссылка #c=база,дефицит,белок,жир,минУгл,вес_формул,последний_вес — запасной путь */
 /* Продукты: k/p/f/c на 100 г; u: 'г'|'шт'|'мл'; pc — г за 1 шт; d — плотность г/мл; x — множитель готовое→сырое (рыба, ОЦЕНКА); ch — чипы; ty — типичная порция; s — частоты [завтрак, обед, полдник] с 01.10 по 17.12 (лист «Рацион») */
 const P=[
 ['med','Мёд',320,1,0,80,'г',0,0,0,[30,40,45,60,90],60,[63,9,6]],
@@ -183,6 +189,7 @@ const DOW=['Воскресенье','Понедельник','Вторник','�
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2600)}
 
 /* ---------- Состояние ---------- */
+const KEY='dnevnik-v1'; /* до S: readCfg и load читают память телефона */
 const S={date:iso(new Date()),items:[],loaded:false,cfg:readCfg()||{base:0,deficit:0,protein:0,fat:0,carbMin:0,w:0,lastWeight:0,none:1},custom:load().custom||[],hist:{},yClosed:true};
 const today=()=>iso(new Date());
 const prods=()=>[...P,...S.custom];
@@ -198,22 +205,25 @@ function trKcal(tr){
  if(tr.kind==='bike')return tr.segs.reduce((s,g)=>s+perMin(BIKE[g.l]||0)*g.m,0);
  if(tr.kind==='str')return perMin(3.5)*tr.m;
  return 0}
-function totals(items){
+/* Цели приходят из config.json хранилища: {goals:[{from:'ГГГГ-ММ-ДД',base,deficit,…}]}. Каждая запись действует с даты from, прошлые дни считаются по своим целям; deficit < 0 — набор. Нет файла — цели из ссылки */
+const LINKCFG=S.cfg;
+function cfgFor(d){const g=((peek().files||{}).config||{}).goals;if(!Array.isArray(g))return LINKCFG;
+ const x=g.filter(a=>a.from<=d&&a.base>0).sort((a,b)=>a.from<b.from?1:-1)[0];return x||LINKCFG}
+function totals(items,cfg=S.cfg){
  const t={eat:0,p:0,f:0,c:0,tr:0,atw:0};
  for(const it of items){
   if(it.type==='meal')for(const x of it.items||[]){const n=nut(x);t.eat+=n.k;t.p+=n.p;t.f+=n.f;t.c+=n.c}
   if(it.type==='train')t.tr+=it.kcal||0}
- t.exp=S.cfg.base+t.tr;t.target=t.exp-S.cfg.deficit;t.left=t.target-t.eat;
- t.cmax=(t.target-S.cfg.protein*4-S.cfg.fat*9)/4;t.atw=t.p*4+t.c*4+t.f*9;
+ t.exp=cfg.base+t.tr;t.target=t.exp-cfg.deficit;t.left=t.target-t.eat;
+ t.cmax=(t.target-cfg.protein*4-cfg.fat*9)/4;t.atw=t.p*4+t.c*4+t.f*9;
  return t}
 
 /* ---------- Хранение в телефоне ---------- */
-const KEY='dnevnik-v1';
 var MEM;function load(){if(MEM)return JSON.parse(JSON.stringify(MEM));try{MEM=JSON.parse(localStorage.getItem(KEY))||{days:{},custom:[]}}catch(e){MEM=null;return{days:{},custom:[]}}return JSON.parse(JSON.stringify(MEM))}
 function peek(){if(!MEM)load();return MEM||{days:{},custom:[]}}
 function save(st){MEM=JSON.parse(JSON.stringify(st));try{localStorage.setItem(KEY,JSON.stringify(st));return true}catch(e){toast('Память телефона недоступна — запись не сохранена');return false}}
 function dayItems(d){const st=peek();const day=st.days[d]||{};return Object.entries(day).filter(([k,v])=>v&&!v.deleted).map(([k,v])=>({_id:k,...v}))}
-function subscribe(){S.items=dayItems(S.date);S.loaded=true;checkYesterday();render()}
+function subscribe(){S.cfg=cfgFor(S.date);S.items=dayItems(S.date);S.loaded=true;checkYesterday();render()}
 function checkYesterday(){if(S.date!==today()){S.yClosed=true;return}const y=dayItems(addDays(S.date,-1));S.yClosed=!y.length||y.some(i=>i.type==='evening')}
 async function history(n=14){const out=[];for(let i=1;i<=n;i++){const d=addDays(S.date,-i);out.push({d,items:dayItems(d)})}return out}
 async function put(id,data){const st=load();st.days[S.date]=st.days[S.date]||{};st.days[S.date][id]={...data,u:Date.now()};st.dirty=st.dirty||{};st.dirty[S.date]=1;if(!save(st))return false;subscribe();sync();return true}
@@ -272,10 +282,14 @@ function sync(){if(!tok())return Promise.resolve();if(syncing){S.again=1;return 
   const ids=new Set(rp.map(p=>p.id));const merged=[...rp,...(st.custom||[]).filter(p=>!ids.has(p.id))];
   if(merged.length!==rp.length){const body={message:'продукты',content:b64e(JSON.stringify(merged,null,1))};if(psha)body.sha=psha;await gh('products.json',{method:'PUT',body:JSON.stringify(body)})}
   st.custom=merged;S.custom=merged;
+  /* цели, разборы и вес до приложения: скачиваем, только если файл изменился */
+  const rr=await gh('');if(rr.ok){st.files=st.files||{};st.fsha=st.fsha||{};for(const f of await rr.json()){const n=f.name.replace('.json','');
+   if(!['config','reviews','history'].includes(n)||f.name!==n+'.json'||st.fsha[n]===f.sha)continue;
+   const r=await gh(f.name);if(!r.ok)continue;const j=await r.json();try{st.files[n]=JSON.parse(b64d(j.content));st.fsha[n]=j.sha}catch(e){} /* битый файл — остаётся прошлый */}}
   /* записи, сделанные во время синхронизации, не затирать */
   const cur=load();for(const d of Object.keys(cur.days)){const m=mergeDay(st.days[d],cur.days[d]);if(JSON.stringify(m)!==JSON.stringify(st.days[d])){st.days[d]=m;st.dirty[d]=1;S.again=1}}
   for(const p of cur.custom||[])if(!st.custom.some(q=>q.id===p.id)){st.custom.push(p);S.again=1}
-  const before=JSON.stringify([S.items,S.yClosed]);save(st);S.sync=shotErr?'⚠ '+(shotErr.message||'скриншоты'):'✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify([S.items,S.yClosed])!==before)render();renderSync();
+  const before=JSON.stringify([S.items,S.yClosed,S.cfg]);save(st);S.cfg=cfgFor(S.date);S.sync=shotErr?'⚠ '+(shotErr.message||'скриншоты'):'✓ '+nowHM();S.items=dayItems(S.date);checkYesterday();if(JSON.stringify([S.items,S.yClosed,S.cfg])!==before)render();renderSync();
  }catch(e){S.sync=navigator.onLine===false?'нет сети':'⚠ '+(e.message||'ошибка');renderSync()}
  finally{syncing=null;if(S.again){S.again=0;setTimeout(sync,300)}}})();
  return syncing}
@@ -340,9 +354,9 @@ function render(){
  const title=isT?'Сегодня':S.date===addDays(today(),-1)?'Вчера':`${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
  const ev=S.items.find(i=>i.type==='evening');
  const sorted=S.items.filter(i=>i.type!=='evening'&&i.type!=='shots').sort((a,b)=>(a.ts||0)-(b.ts||0));
- let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><button data-act="cal" class="datebtn" aria-label="Открыть календарь">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)} <span style="font-size:11px">▾</span></button><span style="flex:1"></span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="tok" data-sync style="font-size:13px;min-width:auto;padding:0 6px">${esc(tok()?(S.sync||'синхр.'):'⚙︎ Синхр.')}</button></div><h1>${title}${ev?' ✓':''}</h1>`;
+ let h=`<div class="top"><button data-act="prev" aria-label="Предыдущий день">‹</button><button data-act="cal" class="datebtn" aria-label="Открыть календарь">${DOW[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)} <span style="font-size:11px">▾</span></button><span style="flex:1"></span>${isT?'':'<button data-act="next" aria-label="Следующий день">›</button>'}<button data-act="tok" data-sync style="font-size:13px;min-width:auto;padding:0 6px">${esc(tok()?(S.sync||'синхр.'):'⚙︎ Синхр.')}</button></div><div class="hh"><h1>${title}${ev?' ✓':''}</h1><button data-act="more">Подробнее ›</button></div>`;
  h+=headerTiles(t);
- if(S.cfg.none)h+=`<div class="banner">Нет настроек. Откройте ссылку из чата — в ней ваши цели.</div>`;
+ if(S.cfg.none)h+=`<div class="banner">Нет настроек. Включите «⚙︎ Синхр.» — цели придут сами.</div>`;
  if(isT&&!S.yClosed)h+=`<button class="banner" data-act="closeY">🌙 Вчера не закрыт — закрыть вчера</button>`;
  if(!S.loaded)h+=`<div class="empty">Загружаю…</div>`;
  else if(!sorted.length)h+=`<div class="empty">День пуст. Начните с утра.</div>`;
@@ -600,6 +614,48 @@ function importSheet(){
    if(data.cfg&&typeof data.cfg==='object'){S.cfg=data.cfg;try{localStorage.setItem(KEY+'-cfg',JSON.stringify(data.cfg))}catch(e){}}
    save(st);closeSheet();const ds=Object.keys(data.days||{}).sort();if(ds.length&&!ds.includes(S.date))S.date=ds[ds.length-1];subscribe();toast('Загружено записей: '+n)}catch(e){toast('Код повреждён — скопируйте целиком')}}}
 
+/* --- Подробнее: вес, неделя, разбор --- */
+const dm=s=>s.slice(8)+'.'+s.slice(5,7),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+function weightOn(d){const m=dayItems(d).find(i=>i.type==='morning');return (m&&m.weight)||((peek().files||{}).history?.weights||{})[d]||null}
+/* среднее за 7 дней, кончая d; меньше 4 взвешиваний — не считаем */
+function avg7(d){const a=[];for(let i=0;i<7;i++){const w=weightOn(addDays(d,-i));if(w)a.push(w)}return a.length>3?mean(a):null}
+function weightChart(end,goal){const W=340,H=178,L=26,R=8,T=10,B=22,n=28,D=Array.from({length:n},(_,i)=>addDays(end,i-n+1));
+ const ws=D.map(weightOn),av=D.map(avg7),all=[...ws,...av,goal].filter(Boolean),lo=Math.floor(Math.min(...all)*2-.5)/2,hi=Math.ceil(Math.max(...all)*2+.2)/2;
+ const x=i=>r2(L+i*(W-L-R)/(n-1)),y=v=>r2(T+(hi-v)*(H-T-B)/(hi-lo)),step=hi-lo>5?2:1;let g='';
+ for(let v=Math.ceil(lo);v<=hi;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ if(goal)g+=`<line x1="${L}" x2="${W-R}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--grn)" stroke-dasharray="4 4"/>`;
+ ws.forEach((w,i)=>{if(w)g+=`<circle cx="${x(i)}" cy="${y(w)}" r="2.5" fill="#a9a9af"/>`});
+ let p='',pen=0;av.forEach((v,i)=>{if(v==null){pen=0;return}p+=(pen?'L':'M')+x(i)+' '+y(v);pen=1});
+ g+=`<path d="${p}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+ if(av[n-1]!=null)g+=`<circle cx="${x(n-1)}" cy="${y(av[n-1])}" r="4.5" fill="var(--acc)" stroke="var(--card)" stroke-width="2"/>`;
+ for(const i of[0,9,18,27])g+=`<text x="${x(i)}" y="${H-5}" text-anchor="${i===0?'start':i===27?'end':'middle'}">${dm(D[i])}</text>`;
+ return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block" font-size="11" fill="var(--mut)" role="img" aria-label="Вес за 4 недели">${g}</svg><div class="key"><span><i style="width:16px;height:3px;border-radius:2px;background:var(--acc)"></i>среднее за 7 дней</span><span><i style="width:6px;height:6px;border-radius:50%;background:#a9a9af"></i>вес утром</span>${goal?`<span><i style="width:16px;border-top:2px dashed var(--grn)"></i>цель ${goal}</span>`:''}</div>`}
+function weightTab(){const T=today(),cfg=cfgFor(T);let end=null;for(let i=0;i<14&&!end;i++)if(weightOn(addDays(T,-i)))end=addDays(T,-i);
+ if(!end)return '<div class="empty">Веса пока нет. Он появится после записи в «Утро».</div>';
+ const a=avg7(end),b=avg7(addDays(end,-7)),goal=cfg.goalWeight,rows=[[end===T?'Сегодня утром':'Последний вес, '+dm(end),nb(f2(weightOn(end)),'кг')]];
+ if(goal&&a!=null)rows.push(cfg.deficit>0&&a<=goal?['Цель по среднему','<span class="g">достигнута ✓</span>']:['До цели по среднему',nb(f2(Math.abs(a-goal)),'кг')]);
+ return `<div class="box"><div class="q">Средний вес за 7 дней</div>${a==null?'<div class="t">Мало взвешиваний, нужно хотя бы 4</div>':`<div class="big">${f2(a)} <small>кг</small></div>${b==null?'':`<div style="font-size:15px;margin-top:4px"><b>${a<b?'−':'+'}${nb(f2(Math.abs(a-b)),'кг')}</b> <span class="t">к прошлым 7 дням</span></div>`}`}</div>
+ <div class="box"><div class="q">4 недели, кг</div>${weightChart(end,goal)}</div>
+ <div class="box"><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table></div>`}
+function weekTab(){const T=today(),from=addDays(T,-((fromIso(T).getDay()+6)%7)),R=[];
+ for(let i=0;i<7;i++){const d=addDays(from,i);if(d>T)break;const it=dayItems(d),cfg=cfgFor(d),m=it.find(x=>x.type==='morning')||{};
+  R.push({d,now:d===T,has:it.some(x=>x.type==='meal'),cfg,t:totals(it,cfg),s:m.sleep&&m.wake?((toMin(m.wake)-toMin(m.sleep)+1440)%1440)/60:null})}
+ const c=R.filter(r=>r.has&&!r.now),sl=R.filter(r=>r.s).map(r=>r.s),lf=c.length?mean(c.map(r=>r.t.left)):0,cfg=cfgFor(T),n0=x=>Math.round(x);
+ return `<div class="box"><div class="q">${dm(from)} – ${dm(addDays(from,6))}</div>${c.length?`<div class="big">${n0(Math.abs(lf))} <small>ккал в день</small></div><div class="t" style="margin-top:4px;font-size:15px">${lf>=0?'в среднем не доедаешь до цели':'в среднем сверх цели'}</div>`:'<div class="t">Среднее появится после первого полного дня</div>'}</div>
+ <div class="box"><table class="wk"><tr><th>День</th><th>Съедено</th><th>Цель</th><th>До цели</th></tr>${R.map(r=>{const l=n0(r.t.left),v=l<0?'сверх '+-l:l;return `<tr><td>${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][fromIso(r.d).getDay()]} ${dm(r.d)}${r.now?' <span class="t">идёт</span>':''}</td><td>${r.has?n0(r.t.eat):'—'}</td><td>${n0(r.t.target)}</td><td>${!r.has?'—':r.now?v:`<b class="${Math.abs(l)>100?'y':'g'}">${v}</b>`}</td></tr>`}).join('')}</table></div>
+ ${c.length||sl.length?`<div class="box"><table>${c.length?`<tr><td>Белок, норма ${nb(cfg.protein,'г')}</td><td>${c.filter(r=>r.t.p>=r.cfg.protein).length} из ${nb(c.length,'дн.')}</td></tr><tr><td>Жир, от ${nb(cfg.fat,'г')}</td><td>${c.filter(r=>r.t.f>=r.cfg.fat).length} из ${nb(c.length,'дн.')}</td></tr>`:''}${sl.length?`<tr><td>Сон в среднем</td><td>${nb(f1(mean(sl)),'ч')}</td></tr>`:''}</table></div>`:''}`}
+function reviewTab(i){const a=((peek().files||{}).reviews||[]),r=a[i];if(!r)return '<div class="empty">Первый разбор появится в воскресенье.</div>';
+ const b=(k,t,c='')=>(r[k]||[]).length?`<div class="box rz ${c}"><div class="h">${t}</div>${r[k].map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:'';
+ return `<div class="box wn"><button data-r="${i-1}" ${i?'':'disabled'} aria-label="Предыдущая неделя">‹</button><b>${esc(dm(r.from))} – ${esc(dm(r.to))}</b><button data-r="${i+1}" ${i<a.length-1?'':'disabled'} aria-label="Следующая неделя">›</button></div>${b('main','Главное')}${b('good','Получилось <span class="g">✓</span>')}${b('bad','Мешало')}${b('next','На следующую неделю','nx')}`}
+function moreSheet(){
+ const el=sheet(`<div class="sh"><span style="width:60px"></span><b>Подробнее</b><button data-x>Готово</button></div><div class="seg" data-tabs>${[['w','Вес'],['n','Неделя'],['r','Разбор']].map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('')}</div><div data-b style="min-height:565px"></div>`);
+ const body=el.querySelector('[data-b]'),last=()=>((peek().files||{}).reviews||[]).length-1;
+ const draw=k=>{el.querySelectorAll('[data-tabs] button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));body.innerHTML=k==='w'?weightTab():k==='n'?weekTab():reviewTab(last());el.scrollTop=0};
+ el.querySelector('[data-x]').onclick=closeSheet;
+ el.querySelector('[data-tabs]').onclick=e=>{const b=e.target.closest('button');if(b)draw(b.dataset.k)};
+ body.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b&&!b.disabled)body.innerHTML=reviewTab(+b.dataset.r)});
+ draw('w')}
+
 /* --- Вечер --- */
 function eveningSheet(){
  let en=null;const el=sheet(`<div class="sh"><button data-x>Отмена</button><b>🌙 Вечер</b><span style="width:44px"></span></div><div class="box"><div class="q">Энергия за день</div>${chips([1,2,3,4,5,6,7,8,9,10],'',x=>x,'wrap')}</div><button class="go" data-ok disabled>День закрыт</button>`);
@@ -644,7 +700,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='evening')eveningSheet();
  else if(a==='summary')summarySheet();
  else if(a==='import')importSheet();
- else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
+ else if(a==='more')moreSheet();else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe();sync()}});
 window.addEventListener('online',()=>sync());
 /* ждём отметку «в дневнике ✓» */
