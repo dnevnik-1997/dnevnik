@@ -140,6 +140,7 @@ const P=[
 ['rice','Рис сухой',350,6.5,1,79,'г',0,0,0,[50,60],50,[3,0,0]],
 ['zap1','Запеканка №1',140.45,24.42,2.67,4.52,'г',0,0,0,[100,150,200],100,[1,0,1]],
 ['zap3','Запеканка №3',163.36,16.17,5.03,14.31,'г',0,0,0,[100,150,170,200],170,[3,0,3]],
+['zap4','Запеканка №4',109.42,15.46,3.67,3.49,'г',0,0,0,[100,125,150,200,250],125,[3,0,3]],
 ['pobeda','Конфета «Победа» (стевия)',470,5.5,31,53,'шт',16,0,0,[1,2,3],1,[2,0,0]],
 ['orange','Апельсин без кожуры',47,0.94,0.12,11.8,'г',0,0,0,[160,250,300],250,[2,0,1]],
 ['kef25','Кефир 2.5%',53,2.9,2.5,4,'мл',0,1.03,0,[286,300],300,[0,1,0]],
@@ -158,7 +159,7 @@ const P=[
 ['jam','Варенье',278,0.37,0.07,68.86,'г',0,0,0,[16,24,40,48],24,[2,0,0]],
 ['peach','Персик',39,0.91,0.25,9.54,'г',0,0,0,[100,150,200],150,[4,1,1]]
 ].map(a=>({id:a[0],n:a[1],k:a[2],p:a[3],f:a[4],c:a[5],u:a[6],pc:a[7],d:a[8],x:a[9],ch:a[10],ty:a[11],s:a[12],base:1}));
-const CAT={sweet:['pobeda','sula','choc','med','jam'],nut:['walnut','cashew','almond','hazel'],dry:['date','prune','raisin','kuraga'],fruit:['apple','hurma','orange','peach','nectar'],milk:['tvor','deli','skyr','kef1','kef25','milk','neo','cheese','feta','zap1','zap3'],meat:['beef','chicken','trout','perch','egg','beans'],grain:['rice','buck','lav','mash'],other:['fiber','kap','pickle','whey']};
+const CAT={sweet:['pobeda','sula','choc','med','jam'],nut:['walnut','cashew','almond','hazel'],dry:['date','prune','raisin','kuraga'],fruit:['apple','hurma','orange','peach','nectar'],milk:['tvor','deli','skyr','kef1','kef25','milk','neo','cheese','feta','zap1','zap3','zap4'],meat:['beef','chicken','trout','perch','egg','beans'],grain:['rice','buck','lav','mash'],other:['fiber','kap','pickle','whey']};
 const SLOTS=[['zav','Завтрак',0],['obed','Обед',1],['pold','Полдник',2],['per','Перекус',-1]];
 const HIDE={zav:['beef','chicken'],pold:['beef']};
 /* Тренажёры. MET — лист «Справочник» стр. 138–143 */
