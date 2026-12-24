@@ -416,6 +416,7 @@ async function morningSheet(){
  const drawShots=()=>{el.querySelector('[data-shn]').textContent=shots.length?'выбрано '+nb(shots.length,'шт'):had?shotState():'';
   sb.innerHTML=shots.length?`<div class="shots">${shots.map((x,i)=>`<div class="shot"><img src="${x.url}" alt="Скриншот ${i+1}"><button data-rm="${i}" aria-label="Убрать скриншот ${i+1}">×</button></div>`).join('')}<button class="addshot" data-add aria-label="Добавить ещё">＋</button></div>`:`<button class="addwide" data-add>＋ ${had?'Добавить ещё':'Прикрепить из галереи'}</button>${had?'':'<div class="note">Хватит двух: «Дашборд» и «Подробнее». Можно выбрать сразу несколько</div>'}`};
  drawShots();
+ el.querySelectorAll('[data-hm]').forEach(e=>e.onblur=()=>{const v=hmIn(e.value);if(v)e.value=v;else if(e.value.trim()){e.value=e.defaultValue;toast('Нужны часы и минуты, например 826')}});
  sb.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rm!=null){URL.revokeObjectURL(shots.splice(+b.dataset.rm,1)[0].url);drawShots()}else fi.click()};
  fi.onchange=()=>{for(const f of fi.files)shots.push({f,url:URL.createObjectURL(f)});fi.value='';drawShots();sb.scrollIntoView({block:'nearest'})};
  el.querySelector('[data-x]').onclick=closeSheet;
@@ -426,13 +427,14 @@ async function morningSheet(){
   try{if(shots.length)await queueShots(S.date,shots)}catch(e){go.disabled=false;toast('Скриншоты не прочитались — уберите их и выберите заново');return}
   const sd=shotDoc();if(ringEdited&&sd&&!shots.length){const{_id,check,...x}=sd;await put('shots',{...x,read:true,by:'app'})}
   if(await put('morning',m)){shots.forEach(x=>URL.revokeObjectURL(x.url));closeSheet();toast(shots.length&&!tok()?'Утро записано. Скриншоты уйдут после включения синхронизации':'Утро записано')}else go.disabled=false}}
-/* Цифры кольца: заполняет скрипт, поправить можно здесь. Длительности — колесом часов и минут */
+/* Цифры кольца: заполняет скрипт, поправить можно здесь. Время — цифрами: 826 → 8:26. Колесо не годится: пустое поле iPhone заполняет текущим временем */
+const hmIn=v=>{const n=String(v).replace(/\D/g,'');if(!n||n.length>4)return null;const m=Number(n.slice(-2)),h=Number(n.slice(0,-2)||0);return m<60&&h<24?h+':'+pad(m):null};
 const RING=[['fall','Заснул','time'],['sleep_h','Сон','dur'],['deep_h','Глубокий','dur'],['rem_h','Быстрый','dur'],['light_h','Лёгкий','dur'],['awake_min','Бодрствование, мин','num'],['spo2','Кислород, %','num'],['hr','Пульс','num']];
-const h2t=h=>{if(h==null)return '';const m=Math.round(h*60);return pad(Math.floor(m/60))+':'+pad(m%60)};
+const h2t=h=>{if(h==null)return '';const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
 function ringBox(r,d){const ask=d&&!d.read&&!ringWaits(d);if(!r&&!ask)return '';r=r||{};
- return `<details class="box"${ask?' open':''}><summary class="q" style="cursor:pointer">Цифры кольца<span>${ask?'проверьте':'поправить'}</span></summary>${ask?`<div class="r" style="font-size:13px">${esc(d.check||'Скриншоты не прочитались')}</div>`:''}<div class="two">${RING.map(([k,l,t])=>`<div><label for="rg-${k}">${l}</label><input id="rg-${k}" data-ring="${k}" ${t==='num'?'inputmode="numeric"':'type="time"'} value="${esc(t==='dur'?h2t(r[k]):r[k]??'')}"></div>`).join('')}</div></details>`}
-function readRing(el,m){const r={...(m.ring||{})};let ch=false;for(const[k,,t]of RING){const e=el.querySelector(`[data-ring=${k}]`);if(!e||e.value===e.defaultValue)continue;const v=e.value.trim();ch=true;
-  r[k]=!v?null:t==='time'?v:t==='dur'?r2(toMin(v)/60):(Number.isFinite(parseInt(v,10))?parseInt(v,10):null)}
+ return `<details class="box"${ask?' open':''}><summary class="q" style="cursor:pointer">Цифры кольца<span>${ask?'проверьте':'поправить'}</span></summary>${ask?`<div class="r" style="font-size:13px">${esc(d.check||'Скриншоты не прочитались')}</div>`:''}<div class="two">${RING.map(([k,l,t])=>`<div><label for="rg-${k}">${l}</label><input id="rg-${k}" data-ring="${k}" inputmode="numeric" ${t==='num'?'':`data-hm placeholder="${t==='dur'?'8:26':'21:30'}"`} value="${esc(t==='dur'?h2t(r[k]):r[k]??'')}"></div>`).join('')}</div></details>`}
+function readRing(el,m){const r={...(m.ring||{})};let ch=false;for(const[k,,t]of RING){const e=el.querySelector(`[data-ring=${k}]`);if(!e||e.value===e.defaultValue)continue;const hm=e.dataset.hm!=null,v=hm?hmIn(e.value):e.value.trim();if(hm&&e.value.trim()&&!v)continue;ch=true;
+  r[k]=!v?null:t==='time'?v.padStart(5,'0'):t==='dur'?r2(toMin(v)/60):(Number.isFinite(parseInt(v,10))?parseInt(v,10):null)}
  const d=el.querySelector('details[open] .r');if(ch)m.ring=r;return ch||(!!d&&!!m.ring)}
 function ringText(r){const a=[];if(r.fall)a.push('засыпание '+r.fall);if(r.sleep_h!=null)a.push('сон '+nb(r.sleep_h,'ч'));if(r.deep_h!=null)a.push('глубокий '+nb(r.deep_h,'ч'));if(r.rem_h!=null)a.push('быстрый '+nb(r.rem_h,'ч'));if(r.light_h!=null)a.push('лёгкий '+nb(r.light_h,'ч'));if(r.awake_min!=null)a.push('бодрств. '+nb(r.awake_min,'мин'));if(r.spo2!=null)a.push('SpO₂ '+r.spo2+'%');if(r.hr!=null)a.push('пульс '+r.hr);return a.join(' · ')}
 function tsOf(hm){const d=fromIso(S.date);const[h,mm]=hm.split(':').map(Number);d.setHours(h,mm,0,0);return d.getTime()}
