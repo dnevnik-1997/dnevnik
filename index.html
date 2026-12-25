@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="12">
+<meta name="app-version" content="14">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -734,6 +734,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='more')moreSheet();else if(a==='tok')tokenSheet();else if(a==='cal')calSheet()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.lastToday&&S.lastToday!==today()&&S.date===S.lastToday)S.date=today();S.lastToday=today();subscribe();sync()}});
 window.addEventListener('online',()=>sync());
+/* Обновление: iPhone держит открытую или сохранённую старую страницу. Сравниваем код с сайтом и перезагружаемся, если он другой.
+   Не мешаем вводу и отправке: только на экране «Сегодня», без открытых окон; не чаще раза в 10 минут, чтобы не зациклиться */
+const CODE=[...document.querySelectorAll('style,script')].map(x=>x.textContent);
+const idle=()=>!document.hidden&&!sheetStack.length&&!syncing&&S.date===today();
+async function checkUpdate(){if(!idle())return;try{
+ const last=+sessionStorage.getItem(KEY+'-upd')||0;if(Date.now()-last<6e5)return;
+ const r=await fetch(location.pathname,{cache:'reload'});if(!r.ok)return;const t=await r.text();
+ if(!t.includes('name="app-version"')||!t.includes('</html>')||CODE.every(c=>t.includes(c))||!idle())return;
+ sessionStorage.setItem(KEY+'-upd',Date.now());location.reload()}catch(e){}} /* нет сети — остаёмся на том, что есть */
+setTimeout(checkUpdate,3e3);setInterval(checkUpdate,6e4);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(checkUpdate,1500)});
 /* ждём отметку «в дневнике ✓» */
 setInterval(()=>{if(!document.hidden&&ringWaits(shotDoc()))sync()},15e3); /* ждём цифры кольца */
 setInterval(()=>{const x=document.hidden?null:dayState();if(x&&x.k==='sent'){if(x.fresh)sync();else renderSync()}},6e4);
