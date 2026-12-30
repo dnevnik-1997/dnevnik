@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="robots" content="noindex">
-<meta name="app-version" content="14">
+<meta name="app-version" content="15">
 <meta name="claude:search" content="Мобильный дневник дня для учёта сна, веса, тренировок и еды. Записи делаются нажатием на кнопки-чипы без набора текста, сверху виден остаток калорий, белка и жира до цели. Похоже на приложение-трекер питания и тренировок в стиле iOS.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#8a8a8e,#98989f);--chip:light-dark(#ececf0,#2c2c2e);--acc:#2d6cdf;--grn:light-dark(#1a7f37,#3fb950);--red:light-dark(#c62828,#ff6b6b);--yel:light-dark(#9a6700,#e3b341);--line:light-dark(#ececec,#2c2c2e)}
@@ -153,7 +153,7 @@ const P=[
 ['beans','Фасоль красная',130,10,0,23.5,'г',0,0,0,[100,150,200],105,[0,1,1]],
 ['feta','Сыр «Фетика»',200,13.5,14.5,3.7,'г',0,0,0,[30,50,100],50,[0,0,1]],
 ['egg','Яйцо целое',143,12.56,9.51,0.72,'г',0,0,0,[50,100,150],100,[0,0,0]],
-['whey','Протеин сывороточный',423,73.3,9,12.3,'г',0,0,0,[30,60],30,[0,0,0]],
+['whey','Протеин, саше 30 г',423,73.3,9,12.3,'шт',30,0,0,[1,2],1,[3,3,3]],
 ['pickle','Огурцы маринованные',12,0,0,3,'г',0,0,0,[80,100,150],100,[0,1,2]],
 ['mash','Картофельное пюре',87,1.87,0.1,20.1,'г',0,0,0,[130,150],150,[0,0,2]],
 ['raisin','Изюм',299,3.3,0.25,79.3,'шт',0.7,0,0,[10,20,30],20,[5,0,0]],
@@ -162,7 +162,7 @@ const P=[
 ['jam','Варенье',278,0.37,0.07,68.86,'г',0,0,0,[16,24,40,48],24,[2,0,0]],
 ['peach','Персик',39,0.91,0.25,9.54,'г',0,0,0,[100,150,200],150,[4,1,1]]
 ].map(a=>({id:a[0],n:a[1],k:a[2],p:a[3],f:a[4],c:a[5],u:a[6],pc:a[7],d:a[8],x:a[9],ch:a[10],ty:a[11],s:a[12],base:1}));
-const CAT={sweet:['chocopie','pobeda','sula','choc','med','jam'],nut:['walnut','cashew','almond','hazel'],dry:['date','prune','raisin','kuraga'],fruit:['apple','hurma','orange','peach','nectar'],milk:['tvor','deli','skyr','kef1','kef25','milk','nemo','neo','cheese','feta','zap1','zap3','zap4'],meat:['beef','chicken','trout','perch','egg','beans'],grain:['rice','buck','lav','mash'],other:['fiber','kap','pickle','whey']};
+const CAT={sweet:['chocopie','pobeda','sula','choc','med','jam'],nut:['walnut','cashew','almond','hazel'],dry:['date','prune','raisin','kuraga'],fruit:['apple','hurma','orange','peach','nectar'],milk:['tvor','deli','skyr','kef1','kef25','milk','nemo','neo','whey','cheese','feta','zap1','zap3','zap4'],meat:['beef','chicken','trout','perch','egg','beans'],grain:['rice','buck','lav','mash'],other:['fiber','kap','pickle']};
 const SLOTS=[['zav','Завтрак',0],['obed','Обед',1],['pold','Полдник',2],['per','Перекус',-1]];
 const HIDE={zav:['beef','chicken'],pold:['beef']};
 /* Тренажёры. MET — лист «Справочник» стр. 138–143 */
@@ -203,7 +203,7 @@ const prod=id=>[...P,...S.custom].find(p=>p.id===id);
 
 /* Пищевая ценность позиции */
 function nut(it){const g=it.g*(it.x||1);return{k:it.k*g/100,p:it.p*g/100,f:it.f*g/100,c:it.c*g/100}}
-function itemFrom(p,qty){const g=p.u==='шт'?qty*p.pc:p.u==='мл'?qty*(p.d||1):qty;return{id:p.id,n:p.n,q:qty,u:p.u,g:r2(g),k:p.k,p:p.p,f:p.f,c:p.c,x:p.x||0,cls:(p.u==='шт'||p.x)?'ОЦЕНКА':'ФАКТ'}}
+function itemFrom(p,qty){const g=p.u==='шт'?qty*p.pc:p.u==='мл'?qty*(p.d||1):qty;return{id:p.id,n:p.n,q:qty,u:p.u,g:r2(g),k:p.k,p:p.p,f:p.f,c:p.c,x:p.x||0,cls:((p.u==='шт'&&p.id!=='whey')||p.x)?'ОЦЕНКА':'ФАКТ'}}
 const fkm=x=>Number.isInteger(r2(x*10))?f1(x):f2(x);
 const treadKm=segs=>segs.reduce((s,g)=>s+g.v*g.m/60,0);
 const onScreen=t=>[t.screen?nb(esc(t.screen),'ккал'):'',t.km?nb(esc(fkm(t.km)),'км'):''].filter(Boolean).join(' · ');
@@ -557,7 +557,7 @@ function qtySheet(p,cur,onOk,onDel){
  const u=p.u||'г';let q=cur??p.ty;const vals=[...new Set([...(p.ch||[]),q].filter(v=>v!=null))].sort((a,b)=>a-b);
  const el=sheet(`<div class="sh"><button data-x>Отмена</button><b style="font-size:17px">${esc(p.n)}</b><span style="width:44px"></span></div>
  <div class="box"><div class="q">Сколько ${u==='шт'?'штук':u==='мл'?'миллилитров':'грамм'}?<span data-kc></span></div><div class="wrap" data-q>${vals.map(v=>`<button class="chip${v==q?' on':''}" data-v="${v}">${nb(v,u)}</button>`).join('')}<button class="chip" data-more>…</button></div></div>
- ${u==='шт'?`<div class="note">1 шт = ${nb(p.pc,'г')} (ОЦЕНКА)</div>`:''}${p.x?`<div class="note">Вес готовой рыбы; сырой экв. ×${p.x} (ОЦЕНКА)</div>`:''}
+ ${p.id==='whey'?`<div class="note">1 саше = ${nb(30,'г')}: ${(w=>[nb(f1(w.k),'ккал'),'белок\u00a0'+nb(f1(w.p),'г'),'жир\u00a0'+nb(f1(w.f),'г'),'углеводы\u00a0'+nb(f1(w.c),'г')].join(' · '))(nut(itemFrom(p,1)))}</div>`:u==='шт'?`<div class="note">1 шт = ${nb(p.pc,'г')} (ОЦЕНКА)</div>`:''}${p.x?`<div class="note">Вес готовой рыбы; сырой экв. ×${p.x} (ОЦЕНКА)</div>`:''}
  <button class="go" data-ok>${cur!=null?'Сохранить':'Добавить'}</button>${onDel?'<button class="del" data-del>Убрать из приёма</button>':''}`);
  const kc=()=>{el.querySelector('[data-kc]').textContent=q?nb(f1(nut(itemFrom(p,q)).k),'ккал'):''};kc();
  el.querySelector('[data-x]').onclick=closeSheet;
